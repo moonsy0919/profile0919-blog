@@ -2,10 +2,9 @@ import { expect, test } from "@playwright/test";
 import { hasAdminSessionEnv, loginAsAdmin } from "./helpers/admin-session";
 import { firstDevLogPath } from "./helpers/dev-log";
 
-// 프로덕션 빌드(`next start`)에서만 의미가 있다: 개발 일기는 게시(Task 022-C)와 수정(Task 022-U)이 열렸고
-// 삭제는 아직 더미라(22-D 전까지) 관리자에게도 [삭제]를 보이지 않는다.
+// 프로덕션 빌드(`next start`)에서만 의미가 있다: 개발 일기는 게시(Task 022-C)·수정(Task 022-U)·삭제(Task 022-D)가 모두 열렸다.
 // 예: npm run build && npm run start -- -p 3200 → E2E_PROD_BUILD=1 E2E_PORT=3200 npx playwright test dev-log-prod-gate
-// Task 022-D에서 삭제 게이트를 풀 때 이 스펙도 함께 정리한다.
+// 삭제 실행은 시드 일기를 지우지 않도록 여기서는 다이얼로그를 열고 [취소]까지만 확인한다(실행은 dev-log-delete.spec.ts).
 test.skip(
   !process.env.E2E_PROD_BUILD,
   "프로덕션 빌드 서버를 띄운 로컬 실행 전용",
@@ -54,7 +53,7 @@ test("프로덕션에서 관리자에게 [게시]가 보이고 게시 폼이 열
   ).toBeVisible();
 });
 
-test("프로덕션에서 관리자에게 [수정]만 보이고 수정 모드가 열린다(저장하지 않음)", async ({
+test("프로덕션에서 관리자에게 [수정]·[삭제]가 보이고 수정 모드가 열린다(저장하지 않음)", async ({
   page,
   context,
 }) => {
@@ -62,7 +61,13 @@ test("프로덕션에서 관리자에게 [수정]만 보이고 수정 모드가 
   const detail = await firstDevLogPath(page);
   await page.goto(detail);
   await expect(page.getByRole("link", { name: "수정" })).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "삭제" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "삭제" })).toHaveCount(1);
+
+  // 삭제 다이얼로그는 열었다가 [취소]만 한다(시드 일기는 지우지 않는다)
+  await page.getByRole("button", { name: "삭제", exact: true }).click();
+  await expect(page.getByText("개발 일기를 삭제할까요?")).toBeVisible();
+  await page.getByRole("button", { name: "취소" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 
   await page.getByRole("link", { name: "수정" }).click();
   await expect(page).toHaveURL(new RegExp(`${detail}\\?edit=1$`));

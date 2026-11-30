@@ -179,7 +179,7 @@ test.describe("삭제 확인 다이얼로그", () => {
 
   // 게시글 삭제 실행(확인 → 사라짐)은 post-delete.spec.ts가 검증한다.
 
-  // 개발 일기 삭제 확인은 더미 deleteDevLog가 실제 글 id를 모르므로 Task 022-D(실연동)에서 검증한다.
+  // 개발 일기 삭제(확인 → 사라짐)는 dev-log-delete.spec.ts가 검증한다.
 });
 
 test.describe("개발 일기 목록", () => {
