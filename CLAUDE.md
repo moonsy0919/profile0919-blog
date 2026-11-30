@@ -52,7 +52,7 @@ src/
 ├── components/
 │   ├── ui/                # shadcn/ui 컴포넌트 (직접 수정 가능, Prettier 제외)
 │   ├── header.tsx         # async 서버 컴포넌트 — getViewer·getProfile(확장형만, `profiles` 실데이터 — 행이 없거나 조회 실패면 null → 기본값 폴백) 조회 후 HeaderView에 전달. 확장형에만 WeatherScene·WeatherInfo·WeatherCredit(날씨 코드)를 넘겨 압축형·error.tsx 번들에 섞이지 않게 한다
-│   ├── header-view.tsx    # 표시 전용 헤더(동기, error.tsx 같은 클라이언트에서도 사용). 확장형은 header 1개 안에서 Sky(하늘) 위에 상단 바를 흰 글자(on-sky)로 얹고 아래 슬롯(data-header-slot, min-h-[136px])에 정보 영역을 둔다. 중앙 프로필은 확장형만
+│   ├── header-view.tsx    # 표시 전용 헤더(동기, error.tsx 같은 클라이언트에서도 사용). 확장형은 header 1개 안에서 Sky(하늘) 위에 상단 바를 흰 글자(on-sky)로 얹고 아래 슬롯(data-header-slot, 모바일 min-h-[230px]·sm 이상 min-h-[136px] — 로딩·실패에도 높이가 변하지 않게 고정)에 정보 영역을 둔다. 중앙 프로필은 확장형만
 │   ├── header-actions.tsx # 우측 버튼: 방문자 [로그인] / 관리자 [작성][프로필][로그아웃](logout 서버 액션 폼). 방문자 HTML에는 관리 버튼이 생성되지 않음
 │   ├── profile-badge.tsx  # 헤더 중앙 프로필(이미지+이름). 메인 확장형에서만 사용
 │   ├── on-sky.ts          # 하늘 위에 얹는 버튼·글자 스타일 상수(ON_SKY_BUTTON·ON_SKY_TEXT)
