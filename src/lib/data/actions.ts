@@ -8,7 +8,6 @@ import { devLogFormSchema } from "@/lib/validation/dev-log";
 import { zodErrorToFieldErrors } from "@/lib/validation/errors";
 import { tagNameSchema } from "@/lib/validation/fields";
 import { postFormSchema } from "@/lib/validation/post";
-import { dummyDevLogs } from "./dummy/devLogs";
 import { getViewer } from "./reads";
 import type {
   ActionErrorCode,
@@ -25,7 +24,7 @@ import type {
 } from "./types";
 
 /*
- * 쓰기 서버 액션. `createTag`(Task 020)·`createPost`(021-C)·`updatePost`(021-U)·`deletePost`(021-D)·`createDevLog`(022-C)·`updateDevLog`(022-U)만 실구현이고 나머지는 더미다.
+ * 쓰기 서버 액션. `createTag`(Task 020)·`createPost`(021-C)·`updatePost`(021-U)·`deletePost`(021-D)·`createDevLog`(022-C)·`updateDevLog`(022-U)·`deleteDevLog`(022-D)만 실구현이고 나머지는 더미다.
  * 더미는 데이터를 실제로 바꾸지 않고 시그니처와 반환 형태만 고정한다.
  * 관리자 재검증·Zod 검증·revalidatePath는 Task 006·016·021~023에서 이 파일 안에 채운다.
  * 프로덕션 보호는 이 함수를 부르는 더미 경로의 라우트 게이트(assertDevOnly)가 맡는다.
@@ -448,15 +447,63 @@ export async function updateDevLog(
   return result;
 }
 
+/** 개발 일기 삭제 결과 문구 */
+const DEV_LOG_ALREADY_DELETED_MESSAGE = "이미 삭제된 개발 일기입니다.";
+const DEV_LOG_DELETE_FAILED_MESSAGE = "삭제하지 못했습니다. 다시 시도해 주세요";
+
 /**
- * 개발 일기를 삭제한다. 이미 없으면 notFound다.
+ * `dev_logs` 행을 지운다(`dev_log_tags`는 on delete cascade). 사용자 세션이라 RLS가 적용된다.
+ * 삭제된 행이 없으면(조회 뒤 동시 삭제·권한 없음) 오류 없이 0행이므로 notFound로 본다.
+ * @param id 삭제할 개발 일기 id
+ */
+async function deleteDevLogRecord(id: string): Promise<ActionResult<null>> {
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("dev_logs")
+      .delete()
+      .eq("id", id)
+      .select("id");
+    if (error) {
+      console.error("개발 일기 삭제 실패", error);
+      return fail("unknown", DEV_LOG_DELETE_FAILED_MESSAGE);
+    }
+    if (data.length === 0) {
+      return fail("notFound", DEV_LOG_ALREADY_DELETED_MESSAGE);
+    }
+    return succeed(null);
+  } catch (error) {
+    console.error("개발 일기 삭제 중 예외", error);
+    return fail("unknown", DEV_LOG_DELETE_FAILED_MESSAGE);
+  }
+}
+
+/**
+ * 개발 일기를 삭제한다. 관리자 재검증 → id 형식 → 삭제 전 썸네일 조회 → DB 삭제 → 캐시 재검증 → Storage 정리 순서다.
+ * DB 삭제 성공이 기준이라 Storage 정리가 실패해도 로그만 남기고 성공으로 돌려준다(고아 파일 허용).
+ * 이미 없으면(삭제됨 포함) notFound다.
  * @param id 삭제할 개발 일기 id
  */
 export async function deleteDevLog(id: string): Promise<ActionResult<null>> {
-  if (!dummyDevLogs.some((devLog) => devLog.id === id)) {
-    return fail("notFound", "이미 삭제된 개발 일기입니다.");
+  const viewer = await getViewer();
+  if (!viewer.isAdmin) return fail("forbidden", "권한이 없습니다.");
+  if (!UUID_PATTERN.test(id)) {
+    return fail("notFound", DEV_LOG_ALREADY_DELETED_MESSAGE);
   }
-  return succeed(null);
+
+  const before = await readDevLogBefore(id);
+  if (!before.ok) {
+    return before.error.code === "notFound"
+      ? fail("notFound", DEV_LOG_ALREADY_DELETED_MESSAGE)
+      : fail("unknown", DEV_LOG_DELETE_FAILED_MESSAGE);
+  }
+  const result = await deleteDevLogRecord(id);
+  if (!result.ok) return result;
+
+  revalidateDevLogLists();
+  revalidatePath(`/dev-logs/${id}`);
+  await removeBucketImage(before.data.thumbnailUrl, "dev-logs");
+  return result;
 }
 
 /** 태그 등록에 실패했을 때 보일 문구 */

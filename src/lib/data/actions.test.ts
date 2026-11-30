@@ -634,12 +634,105 @@ describe("updateDevLog", () => {
   });
 });
 
-describe("개발 일기 삭제 (아직 더미)", () => {
-  it("삭제는 있는 일기면 성공, 없으면 notFound다", async () => {
-    expect((await deleteDevLog("devlog-01")).ok).toBe(true);
-    const missing = await deleteDevLog("없는-id");
-    expect(missing.ok).toBe(false);
-    if (!missing.ok) expect(missing.error.code).toBe("notFound");
+describe("deleteDevLog", () => {
+  const ID = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d";
+  const BUCKET =
+    "https://example.supabase.co/storage/v1/object/public/thumbnails";
+
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    getViewer.mockReset().mockResolvedValue({ isAdmin: true });
+    maybeSingle.mockReset().mockResolvedValue({
+      data: { thumbnail_url: `${BUCKET}/dev-logs/a.png` },
+      error: null,
+    });
+    deleteSelect
+      .mockReset()
+      .mockResolvedValue({ data: [{ id: ID }], error: null });
+    removeBucketImage.mockReset().mockResolvedValue(undefined);
+    createClient.mockClear();
+    revalidatePath.mockClear();
+  });
+
+  /** 실패 결과의 오류만 꺼낸다 */
+  async function failure(id = ID) {
+    const result = await deleteDevLog(id);
+    if (result.ok) throw new Error("실패를 기대했습니다");
+    return result.error;
+  }
+
+  it("관리자가 아니면 DB를 부르지 않고 forbidden이다", async () => {
+    getViewer.mockResolvedValue({ isAdmin: false });
+    expect((await failure()).code).toBe("forbidden");
+    expect(createClient).not.toHaveBeenCalled();
+    expect(removeBucketImage).not.toHaveBeenCalled();
+  });
+
+  it("uuid가 아닌 id는 DB를 부르지 않고 이미 삭제된 일기(notFound)다", async () => {
+    const error = await failure("없는-id");
+    expect(error.code).toBe("notFound");
+    expect(error.message).toBe("이미 삭제된 개발 일기입니다.");
+    expect(createClient).not.toHaveBeenCalled();
+  });
+
+  it("삭제 전 일기가 없으면 notFound이고 삭제·정리하지 않는다", async () => {
+    maybeSingle.mockResolvedValue({ data: null, error: null });
+    const error = await failure();
+    expect(error.code).toBe("notFound");
+    expect(error.message).toBe("이미 삭제된 개발 일기입니다.");
+    expect(deleteSelect).not.toHaveBeenCalled();
+    expect(removeBucketImage).not.toHaveBeenCalled();
+  });
+
+  it("조회와 삭제 사이에 지워져 0행이면 notFound이고 정리하지 않는다", async () => {
+    deleteSelect.mockResolvedValue({ data: [], error: null });
+    expect((await failure()).code).toBe("notFound");
+    expect(revalidatePath).not.toHaveBeenCalled();
+    expect(removeBucketImage).not.toHaveBeenCalled();
+  });
+
+  it("성공하면 메인·목록·상세를 재검증하고 썸네일을 dev-logs 폴더 기준으로 정리한다", async () => {
+    expect(await deleteDevLog(ID)).toEqual({ ok: true, data: null });
+    expect(revalidatePath).toHaveBeenCalledWith("/");
+    expect(revalidatePath).toHaveBeenCalledWith("/dev-logs");
+    expect(revalidatePath).toHaveBeenCalledWith(`/dev-logs/${ID}`);
+    expect(removeBucketImage).toHaveBeenCalledWith(
+      `${BUCKET}/dev-logs/a.png`,
+      "dev-logs",
+    );
+  });
+
+  it("Storage 정리는 DB 삭제가 끝난 뒤에 호출된다", async () => {
+    const order: string[] = [];
+    deleteSelect.mockImplementation(async () => {
+      order.push("db");
+      return { data: [{ id: ID }], error: null };
+    });
+    removeBucketImage.mockImplementation(async () => {
+      order.push("storage");
+    });
+    await deleteDevLog(ID);
+    expect(order).toEqual(["db", "storage"]);
+  });
+
+  it("썸네일이 없어도 삭제는 성공한다(정리 헬퍼가 null을 걸러낸다)", async () => {
+    maybeSingle.mockResolvedValue({
+      data: { thumbnail_url: null },
+      error: null,
+    });
+    expect((await deleteDevLog(ID)).ok).toBe(true);
+    expect(removeBucketImage).toHaveBeenCalledWith(null, "dev-logs");
+  });
+
+  it("삭제 오류·조회 오류·예외는 unknown이고 재검증·정리하지 않는다", async () => {
+    deleteSelect.mockResolvedValue({ data: null, error: { code: "XX000" } });
+    expect((await failure()).code).toBe("unknown");
+    deleteSelect.mockRejectedValue(new Error("네트워크"));
+    expect((await failure()).code).toBe("unknown");
+    maybeSingle.mockResolvedValue({ data: null, error: { code: "XX000" } });
+    expect((await failure()).code).toBe("unknown");
+    expect(revalidatePath).not.toHaveBeenCalled();
+    expect(removeBucketImage).not.toHaveBeenCalled();
   });
 });
 
