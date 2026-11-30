@@ -25,7 +25,7 @@ import type {
 } from "./types";
 
 /*
- * 쓰기 서버 액션. `createTag`(Task 020)·`createPost`(021-C)·`updatePost`(021-U)·`deletePost`(021-D)·`createDevLog`(022-C)만 실구현이고 나머지는 더미다.
+ * 쓰기 서버 액션. `createTag`(Task 020)·`createPost`(021-C)·`updatePost`(021-U)·`deletePost`(021-D)·`createDevLog`(022-C)·`updateDevLog`(022-U)만 실구현이고 나머지는 더미다.
  * 더미는 데이터를 실제로 바꾸지 않고 시그니처와 반환 형태만 고정한다.
  * 관리자 재검증·Zod 검증·revalidatePath는 Task 006·016·021~023에서 이 파일 안에 채운다.
  * 프로덕션 보호는 이 함수를 부르는 더미 경로의 라우트 게이트(assertDevOnly)가 맡는다.
@@ -270,11 +270,19 @@ const GITHUB_URL_MESSAGE =
   "https://github.com/ 로 시작하는 주소를 입력해 주세요";
 const GITHUB_URL_CONSTRAINT = "dev_logs_github_url_check";
 
+/** 수정 대상 개발 일기가 없을 때 문구 */
+const DEV_LOG_NOT_FOUND_MESSAGE = "개발 일기를 찾을 수 없습니다.";
+
 /**
- * 개발 일기 입력을 검증한다. Zod 스키마(폼과 공용) 뒤에 썸네일이 이 버킷의 `dev-logs/` 경로인지 확인한다.
+ * 개발 일기 입력을 검증한다. Zod 스키마(폼과 공용) 뒤에 썸네일을 확인한다.
+ * 썸네일은 이 버킷의 `dev-logs/` 경로이거나 수정 전 값과 같을 때만 허용한다(버킷 밖 기존 값을 그대로 두는 수정을 막지 않기 위해).
  * @param input 폼이 보낸 입력
+ * @param currentThumbnail 수정 전 썸네일 주소 (게시면 null)
  */
-function parseDevLogInput(input: DevLogInput): ActionResult<DevLogInput> {
+function parseDevLogInput(
+  input: DevLogInput,
+  currentThumbnail: string | null,
+): ActionResult<DevLogInput> {
   const parsed = devLogFormSchema.safeParse(input);
   if (!parsed.success) {
     const fieldErrors = zodErrorToFieldErrors(parsed.error);
@@ -282,7 +290,11 @@ function parseDevLogInput(input: DevLogInput): ActionResult<DevLogInput> {
     return fail("validation", message, fieldErrors);
   }
   const { thumbnailUrl } = parsed.data;
-  if (thumbnailUrl && !isBucketImageUrl(thumbnailUrl, ["dev-logs"])) {
+  const allowed =
+    !thumbnailUrl ||
+    isBucketImageUrl(thumbnailUrl, ["dev-logs"]) ||
+    thumbnailUrl === currentThumbnail;
+  if (!allowed) {
     const message = "허용되지 않는 이미지 주소입니다";
     return fail("validation", message, { thumbnailUrl: message });
   }
@@ -303,31 +315,51 @@ function isGithubUrlViolation(
 }
 
 /**
+ * `save_dev_log`의 RPC 오류를 결과로 분류한다. 오류가 없으면 null이다.
+ * GitHub URL check 위반(23514)은 githubUrl 필드 오류, 수정 대상 없음(P0002)은 notFound, 그 외는 일반 오류(unknown)다.
+ * @param error RPC 오류 (없으면 null)
+ */
+function classifySaveDevLogError(
+  error: { code?: string; message?: string } | null,
+): ActionResult<DevLogRef> | null {
+  if (!error) return null;
+  if (isGithubUrlViolation(error)) {
+    return fail("validation", GITHUB_URL_MESSAGE, {
+      githubUrl: GITHUB_URL_MESSAGE,
+    });
+  }
+  if (error.code === "P0002") {
+    return fail("notFound", DEV_LOG_NOT_FOUND_MESSAGE);
+  }
+  console.error("개발 일기 저장 실패", error);
+  return fail("unknown", DEV_LOG_SAVE_FAILED_MESSAGE);
+}
+
+/**
  * 사용자 세션의 서버 클라이언트로 `save_dev_log`를 호출한다(security invoker라 RLS가 적용된다).
- * GitHub URL check 위반(23514)은 githubUrl 필드 오류, 그 외·빈 행·예외는 일반 오류(unknown)다.
+ * 오류는 `classifySaveDevLogError`로 분류하고, 빈 행·예외는 일반 오류(unknown)다.
+ * @param id 수정할 개발 일기 id (게시면 null)
  * @param input 검증을 통과한 입력
  */
 async function callSaveDevLog(
+  id: string | null,
   input: DevLogInput,
 ): Promise<ActionResult<DevLogRef>> {
   try {
     const supabase = await createClient();
     // 생성 타입이 nullable 인자를 표현하지 못해 null(id 없음·썸네일 없음·GitHub URL 없음)은 단언으로 넘긴다
     const { data, error } = await supabase.rpc("save_dev_log", {
-      p_id: null as unknown as string,
+      p_id: id as string,
       p_title: input.title,
       p_content: input.content,
       p_thumbnail_url: input.thumbnailUrl as string,
       p_github_url: input.githubUrl as string,
       p_tag_ids: input.tagIds,
     });
-    if (isGithubUrlViolation(error)) {
-      return fail("validation", GITHUB_URL_MESSAGE, {
-        githubUrl: GITHUB_URL_MESSAGE,
-      });
-    }
-    if (error || !data?.id) {
-      console.error("개발 일기 저장 실패", error);
+    const failure = classifySaveDevLogError(error);
+    if (failure) return failure;
+    if (!data?.id) {
+      console.error("개발 일기 저장 결과가 비어 있습니다");
       return fail("unknown", DEV_LOG_SAVE_FAILED_MESSAGE);
     }
     return succeed({ id: data.id });
@@ -348,28 +380,72 @@ export async function createDevLog(
   const viewer = await getViewer();
   if (!viewer.isAdmin) return fail("forbidden", "권한이 없습니다.");
 
-  const parsed = parseDevLogInput(input);
+  const parsed = parseDevLogInput(input, null);
   if (!parsed.ok) return parsed;
 
-  const result = await callSaveDevLog(parsed.data);
-  if (result.ok) {
-    revalidatePath("/");
-    revalidatePath("/dev-logs");
-  }
+  const result = await callSaveDevLog(null, parsed.data);
+  if (result.ok) revalidateDevLogLists();
   return result;
 }
 
+/** 메인(`/`)과 개발 일기 목록(`/dev-logs`)을 재검증한다. 새 일기는 상세 캐시가 아직 없어 게시는 이것만 부른다 */
+function revalidateDevLogLists(): void {
+  revalidatePath("/");
+  revalidatePath("/dev-logs");
+}
+
 /**
- * 개발 일기를 수정한다. 대상이 없으면 notFound다.
+ * 수정 전 개발 일기의 썸네일 주소를 조회한다(썸네일 허용 판정에 쓴다).
+ * 행이 없으면 notFound, 조회 실패·예외는 unknown이다.
+ * @param id 개발 일기 id
+ */
+async function readDevLogBefore(
+  id: string,
+): Promise<ActionResult<{ thumbnailUrl: string | null }>> {
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("dev_logs")
+      .select("thumbnail_url")
+      .eq("id", id)
+      .maybeSingle();
+    if (error) {
+      console.error("수정 전 개발 일기 조회 실패", error);
+      return fail("unknown", DEV_LOG_SAVE_FAILED_MESSAGE);
+    }
+    if (!data) return fail("notFound", DEV_LOG_NOT_FOUND_MESSAGE);
+    return succeed({ thumbnailUrl: data.thumbnail_url });
+  } catch (error) {
+    console.error("수정 전 개발 일기 조회 중 예외", error);
+    return fail("unknown", DEV_LOG_SAVE_FAILED_MESSAGE);
+  }
+}
+
+/**
+ * 개발 일기를 수정한다. 관리자 재검증 → id 형식 → 수정 전 일기 조회 → 입력·이미지 URL 검증 → `save_dev_log`(기존 id) → 캐시 재검증 순서다.
+ * 대상이 없으면(이미 삭제됨 포함) notFound이고, 성공하면 메인·목록과 해당 상세 경로를 재검증한다.
  * @param input 일기 id와 수정할 값
  */
 export async function updateDevLog(
   input: UpdateDevLogInput,
 ): Promise<ActionResult<DevLogRef>> {
-  if (!dummyDevLogs.some((devLog) => devLog.id === input.id)) {
-    return fail("notFound", "개발 일기를 찾을 수 없습니다.");
+  const viewer = await getViewer();
+  if (!viewer.isAdmin) return fail("forbidden", "권한이 없습니다.");
+  if (!UUID_PATTERN.test(input.id)) {
+    return fail("notFound", DEV_LOG_NOT_FOUND_MESSAGE);
   }
-  return succeed({ id: input.id });
+
+  const before = await readDevLogBefore(input.id);
+  if (!before.ok) return before;
+  const parsed = parseDevLogInput(input, before.data.thumbnailUrl);
+  if (!parsed.ok) return parsed;
+
+  const result = await callSaveDevLog(input.id, parsed.data);
+  if (result.ok) {
+    revalidateDevLogLists();
+    revalidatePath(`/dev-logs/${result.data.id}`);
+  }
+  return result;
 }
 
 /**

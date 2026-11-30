@@ -485,14 +485,156 @@ describe("createDevLog", () => {
   });
 });
 
-describe("개발 일기 액션 (수정·삭제는 아직 더미)", () => {
-  it("수정은 있는 일기면 성공, 없으면 notFound다", async () => {
-    const found = await updateDevLog({ ...devLogInput, id: "devlog-01" });
-    expect(found).toEqual({ ok: true, data: { id: "devlog-01" } });
-    const missing = await updateDevLog({ ...devLogInput, id: "없는-id" });
-    expect(missing.ok).toBe(false);
+describe("updateDevLog", () => {
+  const ID = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d";
+  const BUCKET =
+    "https://example.supabase.co/storage/v1/object/public/thumbnails";
+  const input = { ...devLogInput, id: ID, title: "고친 일기" };
+
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    getViewer.mockReset().mockResolvedValue({ isAdmin: true });
+    maybeSingle
+      .mockReset()
+      .mockResolvedValue({ data: { thumbnail_url: null }, error: null });
+    rpc.mockReset().mockResolvedValue({ data: { id: ID }, error: null });
+    createClient.mockClear();
+    revalidatePath.mockClear();
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
   });
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  /** 실패 결과의 오류만 꺼낸다 */
+  async function failure(value = input) {
+    const result = await updateDevLog(value);
+    if (result.ok) throw new Error("실패를 기대했습니다");
+    return result.error;
+  }
+
+  it("관리자가 아니면 DB를 부르지 않고 forbidden이다", async () => {
+    getViewer.mockResolvedValue({ isAdmin: false });
+    expect((await failure()).code).toBe("forbidden");
+    expect(createClient).not.toHaveBeenCalled();
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("uuid가 아닌 id는 DB를 부르지 않고 notFound다", async () => {
+    expect((await failure({ ...input, id: "없는-id" })).code).toBe("notFound");
+    expect(createClient).not.toHaveBeenCalled();
+  });
+
+  it("수정 전 일기가 없으면 notFound이고 저장하지 않는다", async () => {
+    maybeSingle.mockResolvedValue({ data: null, error: null });
+    const error = await failure();
+    expect(error.code).toBe("notFound");
+    expect(error.message).toBe("개발 일기를 찾을 수 없습니다.");
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("검증에 실패하면 필드 오류를 주고 저장하지 않는다", async () => {
+    const error = await failure({
+      ...input,
+      title: " ",
+      githubUrl: "https://example.com/x",
+    });
+    expect(error.code).toBe("validation");
+    expect(error.fieldErrors?.title).toBeTruthy();
+    expect(error.fieldErrors?.githubUrl).toBeTruthy();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("썸네일은 dev-logs/ 경로이거나 수정 전 값과 같을 때만 허용한다", async () => {
+    const outside = "https://cdn.example.com/legacy.png";
+    // 수정 전에 버킷 밖 주소가 있던 일기는 그대로 다시 보내도 막히지 않는다
+    maybeSingle.mockResolvedValue({
+      data: { thumbnail_url: outside },
+      error: null,
+    });
+    for (const thumbnailUrl of [outside, `${BUCKET}/dev-logs/new.png`]) {
+      expect((await updateDevLog({ ...input, thumbnailUrl })).ok).toBe(true);
+    }
+    // 수정 전 값과 다른 버킷 밖·다른 폴더 주소는 거부한다
+    for (const thumbnailUrl of [
+      "https://evil.example.com/a.png",
+      `${BUCKET}/posts/a.png`,
+    ]) {
+      const error = await failure({ ...input, thumbnailUrl });
+      expect(error.code).toBe("validation");
+      expect(error.fieldErrors?.thumbnailUrl).toBeTruthy();
+    }
+  });
+
+  it("성공하면 기존 id로 save_dev_log를 호출하고 메인·목록·상세를 재검증한다", async () => {
+    const thumbnailUrl = `${BUCKET}/dev-logs/a.png`;
+    const result = await updateDevLog({
+      ...input,
+      thumbnailUrl,
+      githubUrl: "https://github.com/example/repo",
+      tagIds: ["tag-react"],
+    });
+    expect(result).toEqual({ ok: true, data: { id: ID } });
+    expect(rpc).toHaveBeenCalledWith("save_dev_log", {
+      p_id: ID,
+      p_title: "고친 일기",
+      p_content: "본문",
+      p_thumbnail_url: thumbnailUrl,
+      p_github_url: "https://github.com/example/repo",
+      p_tag_ids: ["tag-react"],
+    });
+    expect(revalidatePath).toHaveBeenCalledTimes(3);
+    expect(revalidatePath).toHaveBeenCalledWith("/");
+    expect(revalidatePath).toHaveBeenCalledWith("/dev-logs");
+    expect(revalidatePath).toHaveBeenCalledWith(`/dev-logs/${ID}`);
+  });
+
+  it("저장 중 대상이 사라지면(P0002) notFound이고 재검증하지 않는다", async () => {
+    rpc.mockResolvedValue({
+      data: null,
+      error: { code: "P0002", message: "수정할 개발 일기를 찾을 수 없습니다" },
+    });
+    expect((await failure()).code).toBe("notFound");
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("GitHub URL check 위반(23514)은 githubUrl 필드 오류다", async () => {
+    rpc.mockResolvedValue({
+      data: null,
+      error: {
+        code: "23514",
+        message: 'violates check constraint "dev_logs_github_url_check"',
+      },
+    });
+    const error = await failure();
+    expect(error.code).toBe("validation");
+    expect(error.fieldErrors?.githubUrl).toBeTruthy();
+  });
+
+  it("조회·저장 오류와 예외는 unknown이고 재검증하지 않는다", async () => {
+    maybeSingle.mockResolvedValue({ data: null, error: { code: "XX000" } });
+    expect((await failure()).code).toBe("unknown");
+    maybeSingle.mockRejectedValue(new Error("네트워크"));
+    expect((await failure()).code).toBe("unknown");
+    maybeSingle.mockResolvedValue({
+      data: { thumbnail_url: null },
+      error: null,
+    });
+    rpc.mockResolvedValue({
+      data: null,
+      error: { code: "XX000", message: "" },
+    });
+    expect((await failure()).code).toBe("unknown");
+    rpc.mockResolvedValue({ data: null, error: null });
+    expect((await failure()).code).toBe("unknown");
+    rpc.mockRejectedValue(new Error("네트워크"));
+    expect((await failure()).code).toBe("unknown");
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+});
+
+describe("개발 일기 삭제 (아직 더미)", () => {
   it("삭제는 있는 일기면 성공, 없으면 notFound다", async () => {
     expect((await deleteDevLog("devlog-01")).ok).toBe(true);
     const missing = await deleteDevLog("없는-id");
