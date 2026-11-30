@@ -359,6 +359,31 @@ export type Database = {
           newly_blocked: boolean
         }[]
       }
+      save_dev_log: {
+        Args: {
+          p_content: string
+          p_github_url: string
+          p_id: string
+          p_tag_ids: string[]
+          p_thumbnail_url: string
+          p_title: string
+        }
+        Returns: {
+          content: string
+          created_at: string
+          github_url: string | null
+          id: string
+          thumbnail_url: string | null
+          title: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "dev_logs"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       save_post: {
         Args: {
           p_content: string
