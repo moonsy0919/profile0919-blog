@@ -25,10 +25,8 @@ import type {
 } from "./types";
 
 /*
- * 쓰기 서버 액션. `createTag`(Task 020)·`createPost`(021-C)·`updatePost`(021-U)·`deletePost`(021-D)·`createDevLog`(022-C)·`updateDevLog`(022-U)·`deleteDevLog`(022-D)·`updateProfile`(023)만 실구현이고 나머지는 더미다.
- * 더미는 데이터를 실제로 바꾸지 않고 시그니처와 반환 형태만 고정한다.
- * 관리자 재검증·Zod 검증·revalidatePath는 Task 006·016·021~023에서 이 파일 안에 채운다.
- * 프로덕션 보호는 이 함수를 부르는 더미 경로의 라우트 게이트(assertDevOnly)가 맡는다.
+ * 쓰기 서버 액션. 모두 실구현이다(createTag·createPost·updatePost·deletePost·createDevLog·updateDevLog·deleteDevLog·updateProfile).
+ * 각 액션은 관리자 재검증 → Zod 검증 → DB 호출 → revalidatePath 순서를 따르고, 예외 대신 결과 객체를 돌려준다.
  * 'use server' 파일은 async 함수만 export할 수 있으므로 헬퍼는 export하지 않는다.
  */
 
@@ -547,6 +545,66 @@ async function addTagRecord(tagName: string): Promise<ActionResult<Tag>> {
   } catch (error) {
     console.error("태그 등록 중 예외", error);
     return fail("unknown", TAG_FAILED_MESSAGE);
+  }
+}
+
+/** 태그 삭제에 실패했을 때 보일 문구 */
+const TAG_DELETE_FAILED_MESSAGE =
+  "태그를 삭제하지 못했습니다. 다시 시도해 주세요";
+
+/** 사용 중인 태그를 지우려 할 때 보일 문구 */
+const TAG_IN_USE_MESSAGE = "사용 중인 태그는 삭제할 수 없습니다";
+
+/**
+ * 연결된 글·개발 일기가 없는 태그를 삭제한다. 관리자 재검증 → id 형식 → `delete_unused_tag` 순서다.
+ * 연결 여부 확인과 삭제는 DB 함수가 한 번에 처리한다(연결이 있으면 지우지 않는다).
+ * 지워지지 않았을 때 태그가 이미 없으면 성공, 남아 있으면 사용 중이라 conflict로 알린다.
+ * @param id 삭제할 태그 id
+ */
+export async function deleteTag(
+  id: string,
+): Promise<ActionResult<{ id: string }>> {
+  const viewer = await getViewer();
+  if (!viewer.isAdmin) return fail("forbidden", "권한이 없습니다.");
+  if (!UUID_PATTERN.test(id)) {
+    return fail("validation", "올바르지 않은 태그입니다.");
+  }
+
+  const result = await removeUnusedTag(id);
+  if (!result.ok) return result;
+  if (result.data) {
+    revalidatePath("/posts/new");
+    revalidatePath("/dev-logs/new");
+  }
+  return succeed({ id });
+}
+
+/**
+ * `delete_unused_tag`를 호출한다. 지워졌으면 true, 지우지 않았다면 태그가 이미 없을 때만 false(성공)다.
+ * 태그가 남아 있는데 지워지지 않았다면 연결이 있는 것이라 conflict로 돌려준다.
+ */
+async function removeUnusedTag(id: string): Promise<ActionResult<boolean>> {
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("delete_unused_tag", {
+      p_tag_id: id,
+    });
+    if (error) {
+      console.error("태그 삭제 실패", error);
+      return fail("unknown", TAG_DELETE_FAILED_MESSAGE);
+    }
+    if (data) return succeed(true);
+
+    const left = await supabase
+      .from("tags")
+      .select("id")
+      .eq("id", id)
+      .maybeSingle();
+    if (left.error) return fail("unknown", TAG_DELETE_FAILED_MESSAGE);
+    return left.data ? fail("conflict", TAG_IN_USE_MESSAGE) : succeed(false);
+  } catch (error) {
+    console.error("태그 삭제 중 예외", error);
+    return fail("unknown", TAG_DELETE_FAILED_MESSAGE);
   }
 }
 

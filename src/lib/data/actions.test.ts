@@ -48,6 +48,7 @@ import {
   createTag,
   deleteDevLog,
   deletePost,
+  deleteTag,
   updateDevLog,
   updatePost,
   updateProfile,
@@ -959,5 +960,72 @@ describe("updateProfile", () => {
     upsertSingle.mockRejectedValue(new Error("네트워크"));
     expect((await failure()).code).toBe("unknown");
     expect(revalidatePath).not.toHaveBeenCalled();
+  });
+});
+
+describe("deleteTag", () => {
+  const tagId = "11111111-1111-4111-8111-111111111111";
+
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    getViewer.mockReset().mockResolvedValue({ isAdmin: true });
+    rpc.mockReset().mockResolvedValue({ data: true, error: null });
+    maybeSingle.mockReset().mockResolvedValue({ data: null, error: null });
+    revalidatePath.mockClear();
+    createClient.mockClear();
+  });
+
+  it("관리자가 아니면 DB를 부르지 않고 forbidden이다", async () => {
+    getViewer.mockResolvedValue({ isAdmin: false });
+    const result = await deleteTag(tagId);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.code).toBe("forbidden");
+    expect(createClient).not.toHaveBeenCalled();
+  });
+
+  it("uuid 형식이 아니면 validation이고 DB를 부르지 않는다", async () => {
+    const result = await deleteTag("not-a-uuid");
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.code).toBe("validation");
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("연결이 없으면 delete_unused_tag로 지우고 작성 경로를 재검증한다", async () => {
+    const result = await deleteTag(tagId);
+    expect(rpc).toHaveBeenCalledWith("delete_unused_tag", { p_tag_id: tagId });
+    expect(result).toEqual({ ok: true, data: { id: tagId } });
+    expect(revalidatePath).toHaveBeenCalledWith("/posts/new");
+    expect(revalidatePath).toHaveBeenCalledWith("/dev-logs/new");
+  });
+
+  it("지워지지 않았는데 태그가 남아 있으면 사용 중이라 conflict다", async () => {
+    rpc.mockResolvedValue({ data: false, error: null });
+    maybeSingle.mockResolvedValue({ data: { id: tagId }, error: null });
+    const result = await deleteTag(tagId);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("conflict");
+      expect(result.error.message).toBe("사용 중인 태그는 삭제할 수 없습니다");
+    }
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("이미 없는 태그는 성공으로 처리한다", async () => {
+    rpc.mockResolvedValue({ data: false, error: null });
+    const result = await deleteTag(tagId);
+    expect(result).toEqual({ ok: true, data: { id: tagId } });
+  });
+
+  it("DB 오류·예외는 unknown으로 바꾸고 던지지 않는다", async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: "boom" } });
+    await expect(deleteTag(tagId)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "unknown" },
+    });
+    rpc.mockRejectedValue(new Error("network"));
+    await expect(deleteTag(tagId)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "unknown" },
+    });
   });
 });

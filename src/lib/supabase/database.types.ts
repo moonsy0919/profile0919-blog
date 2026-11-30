@@ -343,6 +343,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      delete_unused_tag: { Args: { p_tag_id: string }; Returns: boolean }
       get_post_tag_counts: {
         Args: never
         Returns: {

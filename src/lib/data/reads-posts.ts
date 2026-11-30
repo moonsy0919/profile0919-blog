@@ -7,6 +7,7 @@ import type {
   Post,
   Tag,
   TagCounts,
+  TagOption,
 } from "./types";
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>;
@@ -184,6 +185,37 @@ export async function getTags(): Promise<Tag[]> {
     .order("name", { ascending: true });
   if (error) throw queryError("태그 목록 조회", error);
   return data;
+}
+
+/** 태그 + 연결 수(글·개발 일기)를 한 번에 가져오는 select */
+const TAG_USAGE_COLUMNS = "id, name, post_tags(count), dev_log_tags(count)";
+
+type TagUsageRow = {
+  id: string;
+  name: string;
+  post_tags: { count: number }[];
+  dev_log_tags: { count: number }[];
+};
+
+/**
+ * 태그 후보를 연결 수와 함께 이름순으로 조회한다(관리자 작성·수정 폼 전용).
+ * 연결 수는 초안 글·개발 일기를 포함한 모든 연결의 합이라 0일 때만 삭제 버튼을 보일 수 있다.
+ * 관리자가 아니면 RLS가 일부 연결을 가리므로 폼이 관리자에게만 열리는 경로에서만 쓴다.
+ */
+export async function getTagOptions(): Promise<TagOption[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("tags")
+    .select(TAG_USAGE_COLUMNS)
+    .order("name", { ascending: true })
+    .overrideTypes<TagUsageRow[], { merge: false }>();
+  if (error) throw queryError("태그 목록 조회", error);
+  return data.map((row) => ({
+    id: row.id,
+    name: row.name,
+    usageCount:
+      (row.post_tags[0]?.count ?? 0) + (row.dev_log_tags[0]?.count ?? 0),
+  }));
 }
 
 /**

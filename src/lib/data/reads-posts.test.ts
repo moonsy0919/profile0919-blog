@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getPost, getPosts, getTagCounts, getTags } from "./reads-posts";
+import {
+  getPost,
+  getPosts,
+  getTagCounts,
+  getTagOptions,
+  getTags,
+} from "./reads-posts";
 
 type Result = { data?: unknown; count?: number | null; error?: unknown };
 
@@ -216,6 +222,42 @@ describe("getTags", () => {
   it("조회가 실패하면 예외를 던진다", async () => {
     queueResults({ data: null, error: { message: "boom" } });
     await expect(getTags()).rejects.toThrow("태그 목록 조회에 실패했습니다");
+  });
+});
+
+describe("getTagOptions", () => {
+  it("글·개발 일기 연결 수를 합산해 usageCount로 돌려준다", async () => {
+    queueResults({
+      data: [
+        {
+          id: "t1",
+          name: "개발",
+          post_tags: [{ count: 2 }],
+          dev_log_tags: [{ count: 1 }],
+        },
+        {
+          id: "t2",
+          name: "일상",
+          post_tags: [{ count: 0 }],
+          dev_log_tags: [{ count: 0 }],
+        },
+        { id: "t3", name: "빈값", post_tags: [], dev_log_tags: [] },
+      ],
+    });
+
+    expect(await getTagOptions()).toEqual([
+      { id: "t1", name: "개발", usageCount: 3 },
+      { id: "t2", name: "일상", usageCount: 0 },
+      { id: "t3", name: "빈값", usageCount: 0 },
+    ]);
+    expect(queries[0].order).toHaveBeenCalledWith("name", { ascending: true });
+  });
+
+  it("조회가 실패하면 예외를 던진다", async () => {
+    queueResults({ data: null, error: { message: "boom" } });
+    await expect(getTagOptions()).rejects.toThrow(
+      "태그 목록 조회에 실패했습니다",
+    );
   });
 });
 

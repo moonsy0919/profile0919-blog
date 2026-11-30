@@ -5,7 +5,7 @@ import { FormField } from "@/components/form-field";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { TagPicker } from "@/components/tag-picker";
 import { ThumbnailField } from "@/components/thumbnail-field";
-import type { Tag } from "@/lib/data";
+import type { TagPickerTag } from "@/components/tag-picker";
 import type { useEditorFields } from "@/lib/use-editor-fields";
 import { TITLE_MAX } from "@/lib/validation/constants";
 
@@ -13,7 +13,7 @@ type EditorFieldsProps = {
   /** useEditorFields가 돌려준 공통 필드 상태 */
   fields: ReturnType<typeof useEditorFields>;
   /** 태그 선택 후보 */
-  tags: Tag[];
+  tags: TagPickerTag[];
   /** 제목 바로 아래에 끼워 넣는 필드 (게시글의 slug) */
   afterTitle?: ReactNode;
   /** 태그 아래에 끼워 넣는 필드 (개발 일기의 GitHub URL) */

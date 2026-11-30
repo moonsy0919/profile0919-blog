@@ -7,7 +7,8 @@ import { toast } from "sonner";
 import { EditorFields } from "@/components/editor-fields";
 import { EditorFormFrame } from "@/components/editor-form-frame";
 import { FormField } from "@/components/form-field";
-import type { DevLog, Tag } from "@/lib/data";
+import type { TagPickerTag } from "@/components/tag-picker";
+import type { DevLog } from "@/lib/data";
 import { createDevLog, updateDevLog } from "@/lib/data/actions";
 import { saveFormWithThumbnail } from "@/lib/save-form-with-thumbnail";
 import { SAVE_FAILED_MESSAGE, useEditorFields } from "@/lib/use-editor-fields";
@@ -19,7 +20,7 @@ import { zodErrorToFieldErrors } from "@/lib/validation/errors";
 
 type DevLogFormProps = {
   /** 태그 선택 후보 */
-  tags: Tag[];
+  tags: TagPickerTag[];
   /** 수정 모드면 상세가 이미 조회한 개발 일기. 없으면 게시(작성) 모드 */
   devLog?: DevLog;
   /** 수정 모드의 [취소]·저장 후 이동 주소 (edit만 제거하고 page는 유지한 읽기 모드) */

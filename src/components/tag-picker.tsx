@@ -7,14 +7,18 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { Tag } from "@/lib/data";
+import { UnusedTagList } from "@/components/unused-tag-list";
+import type { Tag, TagOption } from "@/lib/data";
 import { createTag } from "@/lib/data/actions";
 import { TAGS_PER_POST_MAX } from "@/lib/validation/constants";
 import { normalizeTagName, tagNameSchema } from "@/lib/validation/fields";
 
+/** TagPicker 후보 태그. usageCount가 0일 때만 삭제 후보가 된다 */
+export type TagPickerTag = Tag & Partial<Pick<TagOption, "usageCount">>;
+
 type TagPickerProps = {
-  /** 서버가 넘긴 선택 후보(전체 태그) */
-  tags: Tag[];
+  /** 서버가 넘긴 선택 후보(전체 태그). usageCount가 0인 태그만 [삭제]할 수 있다(없으면 삭제 불가로 본다) */
+  tags: TagPickerTag[];
   /** 선택된 태그 id 목록 */
   selectedIds: string[];
   onChange: (ids: string[]) => void;
@@ -39,10 +43,21 @@ function useTagPicker({ tags, selectedIds, onChange }: TagPickerProps) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [created, setCreated] = useState<Tag[]>([]);
+  const [removedIds, setRemovedIds] = useState<string[]>([]);
   const [localError, setLocalError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
 
-  const allTags = [...tags, ...created];
+  const allTags: TagPickerTag[] = [
+    ...tags,
+    ...created.filter((tag) => !tags.some((known) => known.id === tag.id)),
+  ].filter((tag) => !removedIds.includes(tag.id));
+  // 이번 화면에서 새로 만든 태그는 아직 연결이 없으므로 함께 삭제 후보가 된다
+  const isCreated = (id: string) => created.some((tag) => tag.id === id);
+  const unused = allTags.filter(
+    (tag) =>
+      !selectedIds.includes(tag.id) &&
+      (tag.usageCount === 0 || isCreated(tag.id)),
+  );
   const selected = selectedIds
     .map((id) => allTags.find((tag) => tag.id === id))
     .filter((tag): tag is Tag => Boolean(tag));
@@ -120,9 +135,11 @@ function useTagPicker({ tags, selectedIds, onChange }: TagPickerProps) {
     addable,
     adding,
     localError,
+    unused,
     select,
     addNew,
     handleKeyDown,
+    markDeleted: (id: string) => setRemovedIds((prev) => [...prev, id]),
     remove: (id: string) => {
       setLocalError(null);
       onChange(selectedIds.filter((value) => value !== id));
@@ -194,6 +211,11 @@ export function TagPicker(props: TagPickerProps) {
           />
         ) : null}
       </div>
+      <UnusedTagList
+        tags={picker.unused}
+        disabled={props.disabled}
+        onDeleted={picker.markDeleted}
+      />
       {errorText ? (
         <p
           id={`${baseId}-error`}

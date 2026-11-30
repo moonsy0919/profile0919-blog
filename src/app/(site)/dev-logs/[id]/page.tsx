@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { DevLogDetail } from "@/components/dev-log-detail";
 import { DevLogForm } from "@/components/dev-log-form";
-import { getDevLog, getTags, getViewer } from "@/lib/data";
+import { getDevLog, getTagOptions, getViewer } from "@/lib/data";
 import { requireAdmin } from "@/lib/auth/require-admin";
 import {
   buildDetailMetadata,
@@ -53,7 +53,7 @@ export default async function DevLogDetailPage({
 
   // 수정 모드는 서버에서 분기해 읽기 뷰의 버튼·링크가 DOM에 남지 않게 한다
   if (isEditMode(sp, viewer)) {
-    const tags = await getTags();
+    const tags = await getTagOptions();
     return (
       <DevLogForm
         tags={tags}

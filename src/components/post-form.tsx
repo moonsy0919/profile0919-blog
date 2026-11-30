@@ -7,7 +7,8 @@ import { toast } from "sonner";
 import { EditorFields } from "@/components/editor-fields";
 import { EditorFormFrame } from "@/components/editor-form-frame";
 import { FormField } from "@/components/form-field";
-import type { Post, Tag } from "@/lib/data";
+import type { TagPickerTag } from "@/components/tag-picker";
+import type { Post } from "@/lib/data";
 import { createPost, updatePost } from "@/lib/data/actions";
 import { saveFormWithThumbnail } from "@/lib/save-form-with-thumbnail";
 import { suggestSlug } from "@/lib/text/slug";
@@ -17,7 +18,7 @@ import { type PostFormValues, postFormSchema } from "@/lib/validation/post";
 
 type PostFormProps = {
   /** 태그 선택 후보 */
-  tags: Tag[];
+  tags: TagPickerTag[];
   /** 수정 모드면 상세가 이미 조회한 글. 없으면 작성 모드 */
   post?: Post;
   /** 수정 모드의 [취소]·이탈 주소 (edit만 제거하고 tag/page는 유지한 읽기 모드) */

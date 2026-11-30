@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PostDetail } from "@/components/post-detail";
 import { PostForm } from "@/components/post-form";
-import { getPost, getTags, getViewer } from "@/lib/data";
+import { getPost, getTagOptions, getViewer } from "@/lib/data";
 import { requireAdmin } from "@/lib/auth/require-admin";
 import {
   buildDetailMetadata,
@@ -52,7 +52,7 @@ export default async function PostDetailPage({
 
   // 수정 모드는 서버에서 분기해 읽기 뷰의 버튼·링크가 DOM에 남지 않게 한다
   if (isEditMode(sp, viewer)) {
-    const tags = await getTags();
+    const tags = await getTagOptions();
     return (
       <PostForm
         tags={tags}

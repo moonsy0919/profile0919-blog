@@ -10,6 +10,9 @@ export type Tag = {
   name: string;
 };
 
+/** 작성·수정 폼의 태그 후보. usageCount는 연결된 글(초안 포함)·개발 일기 수의 합이다 */
+export type TagOption = Tag & { usageCount: number };
+
 /** 게시글 */
 export type Post = {
   id: string;
