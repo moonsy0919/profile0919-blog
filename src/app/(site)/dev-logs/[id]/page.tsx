@@ -4,7 +4,6 @@ import { DevLogDetail } from "@/components/dev-log-detail";
 import { DevLogForm } from "@/components/dev-log-form";
 import { getDevLog, getTags, getViewer } from "@/lib/data";
 import { requireAdmin } from "@/lib/auth/require-admin";
-import { isDevOnlyOpen } from "@/lib/dev-gate";
 import {
   buildDetailMetadata,
   isEditMode,
@@ -36,8 +35,7 @@ export async function generateMetadata({
 
 /**
  * 개발 일기 상세(/dev-logs/[id]). 관리자가 edit=1로 들어오면 같은 URL에서 수정 모드로 바뀐다.
- * 읽기 모드와 수정 모드(edit=1, `updateDevLog` 실연동 — Task 022-U)·관리자 [수정]은 프로덕션에도 열려 있다.
- * [삭제]는 `deleteDevLog`가 아직 더미라 Task 022-D 전까지 개발 환경에서만 보인다.
+ * 읽기 모드, 수정 모드(edit=1, `updateDevLog` — Task 022-U)와 관리자 [수정]·[삭제](`deleteDevLog` — Task 022-D)는 모두 프로덕션에 열려 있다.
  * notFound()는 Suspense 바깥에서 불러야 HTTP 404가 된다.
  */
 export default async function DevLogDetailPage({
@@ -71,7 +69,6 @@ export default async function DevLogDetailPage({
       backHref={buildBackHref("/dev-logs", sp, LINK_OPTIONS)}
       isAdmin={viewer.isAdmin}
       editHref={editHref}
-      showDelete={isDevOnlyOpen()}
     />
   );
 }

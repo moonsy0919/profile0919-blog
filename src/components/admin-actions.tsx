@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
  * @param kind 삭제할 대상 종류 (게시글 또는 개발 일기)
  * @param id 삭제할 대상의 id
  * @param editHref [수정] 링크 (같은 URL에 edit=1을 붙인 주소)
- * @param showDelete false면 [삭제]를 그리지 않는다 (삭제가 아직 더미인 화면에서 [수정]만 열 때 사용, 기본 true)
+ * @param showDelete false면 [삭제]를 그리지 않는다 (기본 true. 삭제를 아직 열지 않은 화면에서만 false로 둔다)
  */
 export function AdminActions({
   kind,
