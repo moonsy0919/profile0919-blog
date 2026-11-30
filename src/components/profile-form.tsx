@@ -11,11 +11,15 @@ import { Button } from "@/components/ui/button";
 import { profileConfig } from "@/config/profile";
 import type { Profile } from "@/lib/data";
 import { updateProfile } from "@/lib/data/actions";
+import { isUploadFailure, saveWithImage } from "@/lib/storage/save-with-image";
 import { useImagePicker } from "@/lib/use-image-picker";
 import { useUnsavedChanges } from "@/lib/use-unsaved-changes";
 import { DISPLAY_NAME_MAX } from "@/lib/validation/constants";
 import { zodErrorToFieldErrors } from "@/lib/validation/errors";
-import { profileFormSchema } from "@/lib/validation/profile";
+import {
+  type ProfileFormValues,
+  profileFormSchema,
+} from "@/lib/validation/profile";
 
 const SAVE_FAILED_MESSAGE = "저장하지 못했습니다. 다시 시도해 주세요";
 
@@ -30,6 +34,7 @@ function useProfileForm(initialProfile: Profile) {
   const [displayName, setDisplayName] = useState(initialProfile.displayName);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [leaveOpen, setLeaveOpen] = useState(false);
 
   const dirty = displayName !== initialProfile.displayName || avatar.changed;
@@ -39,7 +44,34 @@ function useProfileForm(initialProfile: Profile) {
   const shownAvatar =
     avatar.previewUrl ?? savedAvatarUrl ?? profileConfig.avatarUrl;
 
-  /** 검증 → 더미 저장 → 결과 분기 */
+  /**
+   * 이미지 업로드 → 저장 → 이전 이미지 정리를 정해진 순서로 처리한다(saveWithImage).
+   * 업로드가 실패하면 저장하지 않고 입력값을 유지한 채 안내만 보인다.
+   * @param values 검증을 통과한 입력
+   */
+  async function save(values: ProfileFormValues) {
+    const result = await saveWithImage({
+      folder: "profile",
+      file: avatar.file,
+      removed: avatar.removed,
+      previousUrl: initialProfile.avatarUrl,
+      mode: "update",
+      save: (avatarUrl) =>
+        updateProfile({ displayName: values.displayName, avatarUrl }),
+    });
+    if (isUploadFailure(result)) {
+      setUploadError(result.message);
+      toast.error(result.message);
+    } else if (result.ok) {
+      toast.success("프로필이 저장되었습니다");
+      router.push("/");
+    } else {
+      setFieldErrors(result.error.fieldErrors ?? {});
+      if (!result.error.fieldErrors) toast.error(SAVE_FAILED_MESSAGE);
+    }
+  }
+
+  /** 검증 → 업로드·저장 → 결과 분기 */
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     const parsed = profileFormSchema.safeParse({
@@ -51,16 +83,10 @@ function useProfileForm(initialProfile: Profile) {
       return;
     }
     setFieldErrors({});
+    setUploadError(null);
     setSubmitting(true);
-    const result = await updateProfile(parsed.data);
+    await save(parsed.data);
     setSubmitting(false);
-    if (result.ok) {
-      toast.success("프로필이 저장되었습니다");
-      router.push("/");
-      return;
-    }
-    setFieldErrors(result.error.fieldErrors ?? {});
-    if (!result.error.fieldErrors) toast.error(SAVE_FAILED_MESSAGE);
   }
 
   /** 변경이 없으면 바로, 있으면 확인 후 메인으로 돌아간다 */
@@ -74,6 +100,7 @@ function useProfileForm(initialProfile: Profile) {
     displayName,
     setDisplayName,
     fieldErrors,
+    uploadError,
     submitting,
     leaveOpen,
     setLeaveOpen,
@@ -87,7 +114,7 @@ function useProfileForm(initialProfile: Profile) {
 
 /**
  * 프로필 수정 폼. 현재 프로필 값으로 시작하고, 변경이 있을 때만 [취소]·새로고침에서 이탈을 확인한다.
- * 이미지는 로컬 미리보기까지만 다루며 실제 업로드는 Task 023에서 연결한다.
+ * 이미지는 [저장] 시점에 Storage `profile/` 폴더로 올리고, 저장 성공 뒤 이전 이미지를 지운다(Task 023).
  * @param initialProfile 서버가 조회한 현재 프로필
  */
 export function ProfileForm({ initialProfile }: { initialProfile: Profile }) {
@@ -112,7 +139,9 @@ export function ProfileForm({ initialProfile }: { initialProfile: Profile }) {
         />
         <ProfileAvatarField
           src={form.shownAvatar}
-          error={avatar.error ?? fieldErrors.avatarUrl ?? null}
+          error={
+            avatar.error ?? form.uploadError ?? fieldErrors.avatarUrl ?? null
+          }
           removable={form.removable}
           disabled={submitting}
           onSelect={avatar.select}

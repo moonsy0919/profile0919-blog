@@ -4,7 +4,6 @@ import { ProfileForm } from "@/components/profile-form";
 import { profileConfig } from "@/config/profile";
 import { getProfile, type Profile } from "@/lib/data";
 import { requireAdmin } from "@/lib/auth/require-admin";
-import { assertDevOnly } from "@/lib/dev-gate";
 
 export const metadata: Metadata = {
   title: "프로필 수정",
@@ -19,12 +18,11 @@ const emptyProfile: Profile = {
 };
 
 /**
- * 프로필 수정(/profile/edit). 관리자 전용이다.
- * 게이트는 데이터 조회보다 먼저 확인하고, 현재 프로필을 폼 초기값으로 넘긴다.
+ * 프로필 수정(/profile/edit). 관리자 전용이며 `updateProfile` 실연동(Task 023)으로 프로덕션에도 열려 있다.
+ * 관리자 확인을 데이터 조회보다 먼저 하고, 현재 프로필을 폼 초기값으로 넘긴다.
  * 비관리자는 /login?next=/profile/edit로 보낸다.
  */
 export default async function ProfileEditPage() {
-  assertDevOnly();
   await requireAdmin("/profile/edit");
   const profile = (await getProfile()) ?? emptyProfile;
   return (

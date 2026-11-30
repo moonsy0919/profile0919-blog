@@ -1,18 +1,25 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AVATAR_MAX_BYTES } from "@/lib/validation/constants";
 import { ProfileForm } from "./profile-form";
 
-const { push, toast, updateProfile } = vi.hoisted(() => ({
-  push: vi.fn(),
-  toast: { success: vi.fn(), error: vi.fn() },
-  updateProfile: vi.fn(),
-}));
+const { push, toast, updateProfile, uploadImage, deleteImages } = vi.hoisted(
+  () => ({
+    push: vi.fn(),
+    toast: { success: vi.fn(), error: vi.fn() },
+    updateProfile: vi.fn(),
+    uploadImage: vi.fn(),
+    deleteImages: vi.fn(),
+  }),
+);
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("sonner", () => ({ toast }));
 vi.mock("@/lib/data/actions", () => ({ updateProfile }));
+vi.mock("@/lib/storage/upload", () => ({ uploadImage, deleteImages }));
 
+const BUCKET =
+  "https://example.supabase.co/storage/v1/object/public/thumbnails";
 const profile = { id: "p1", displayName: "관리자", avatarUrl: null };
 
 /** 표시 이름 입력을 돌려준다 */
@@ -29,8 +36,19 @@ function pickFile(file: File) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
   URL.createObjectURL = vi.fn(() => "blob:preview");
   URL.revokeObjectURL = vi.fn();
+  uploadImage.mockResolvedValue({
+    ok: true,
+    url: `${BUCKET}/profile/new.png`,
+    path: "profile/new.png",
+  });
+  deleteImages.mockResolvedValue(undefined);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe("ProfileForm", () => {
@@ -108,6 +126,88 @@ describe("ProfileForm", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "저장" }));
     await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("새 이미지를 고르면 profile 폴더로 올리고 주소만 저장 액션에 넘긴다", async () => {
+    updateProfile.mockResolvedValue({ ok: true, data: profile });
+    render(<ProfileForm initialProfile={profile} />);
+    const file = new File(["x"], "a.png", { type: "image/png" });
+    pickFile(file);
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/"));
+    expect(uploadImage).toHaveBeenCalledWith(file, "profile");
+    expect(updateProfile).toHaveBeenCalledWith({
+      displayName: "관리자",
+      avatarUrl: `${BUCKET}/profile/new.png`,
+    });
+  });
+
+  it("이미지를 교체하면 저장 성공 뒤 이전 이미지를 지운다", async () => {
+    const old = `${BUCKET}/profile/old.png`;
+    updateProfile.mockResolvedValue({ ok: true, data: profile });
+    render(<ProfileForm initialProfile={{ ...profile, avatarUrl: old }} />);
+    pickFile(new File(["x"], "a.png", { type: "image/png" }));
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/"));
+    expect(deleteImages).toHaveBeenCalledWith(["profile/old.png"]);
+  });
+
+  it("이미지를 제거하면 null로 저장하고 이전 이미지를 지운다", async () => {
+    const old = `${BUCKET}/profile/old.png`;
+    updateProfile.mockResolvedValue({ ok: true, data: profile });
+    render(<ProfileForm initialProfile={{ ...profile, avatarUrl: old }} />);
+    fireEvent.click(screen.getByRole("button", { name: /제거/ }));
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/"));
+    expect(uploadImage).not.toHaveBeenCalled();
+    expect(updateProfile).toHaveBeenCalledWith({
+      displayName: "관리자",
+      avatarUrl: null,
+    });
+    expect(deleteImages).toHaveBeenCalledWith(["profile/old.png"]);
+  });
+
+  it("이름만 바꾸면 이미지를 올리지도 지우지도 않는다", async () => {
+    updateProfile.mockResolvedValue({ ok: true, data: profile });
+    render(
+      <ProfileForm
+        initialProfile={{ ...profile, avatarUrl: `${BUCKET}/profile/old.png` }}
+      />,
+    );
+    fireEvent.change(nameInput(), { target: { value: "새 이름" } });
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/"));
+    expect(uploadImage).not.toHaveBeenCalled();
+    expect(deleteImages).not.toHaveBeenCalled();
+  });
+
+  it("업로드가 실패하면 저장하지 않고 안내하며 입력값은 유지한다", async () => {
+    uploadImage.mockResolvedValue({ ok: false, message: "업로드 실패 안내" });
+    render(<ProfileForm initialProfile={profile} />);
+    fireEvent.change(nameInput(), { target: { value: "새 이름" } });
+    pickFile(new File(["x"], "a.png", { type: "image/png" }));
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    expect(await screen.findByText("업로드 실패 안내")).toBeTruthy();
+    expect(updateProfile).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+    expect(nameInput().value).toBe("새 이름");
+  });
+
+  it("저장이 실패하면 방금 올린 이미지를 지우고 이전 이미지는 남긴다", async () => {
+    updateProfile.mockResolvedValue({
+      ok: false,
+      error: { code: "unknown", message: "오류" },
+    });
+    render(
+      <ProfileForm
+        initialProfile={{ ...profile, avatarUrl: `${BUCKET}/profile/old.png` }}
+      />,
+    );
+    pickFile(new File(["x"], "a.png", { type: "image/png" }));
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(deleteImages).toHaveBeenCalledWith(["profile/new.png"]);
     expect(push).not.toHaveBeenCalled();
   });
 });
