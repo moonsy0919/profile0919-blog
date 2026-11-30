@@ -56,6 +56,65 @@ export async function readDevLogByTitle(title: string) {
   return { id: data.id, githubUrl: data.github_url, tagNames };
 }
 
+/** 서비스 키로 만들 개발 일기 입력 */
+export type SeedDevLog = {
+  /** `[e2e]`로 시작해야 한다(정리 대상 표시) */
+  title: string;
+  githubUrl?: string | null;
+  /** 연결할 태그 이름. 각각 `[e2e]`로 시작해야 한다 */
+  tagNames?: string[];
+  /** 지정하지 않으면 지금 시각. 페이지 경계 시나리오에서 가장 오래된 일기를 만들 때 쓴다 */
+  createdAt?: string;
+};
+
+/**
+ * 서비스 키로 개발 일기(와 태그 연결)를 직접 만들고 id를 돌려준다.
+ * 폼은 created_at을 정할 수 없어 페이지 경계 시나리오용으로 쓴다. 정리는 `cleanupDevLogs`가 맡는다.
+ * @param input 제목·GitHub URL·태그 이름·생성 시각
+ */
+export async function seedDevLog(input: SeedDevLog): Promise<string> {
+  const { title, githubUrl = null, tagNames = [], createdAt } = input;
+  for (const name of [title, ...tagNames]) {
+    if (!name.startsWith(E2E_PREFIX)) {
+      throw new Error(`시드 이름은 ${E2E_PREFIX}로 시작해야 합니다: ${name}`);
+    }
+  }
+  const service = createServiceClient();
+  const { data, error } = await service
+    .from("dev_logs")
+    .insert({
+      title,
+      content: "## 시드 본문\n\n읽기 검증용으로 만든 개발 일기입니다.",
+      github_url: githubUrl,
+      ...(createdAt ? { created_at: createdAt } : {}),
+    })
+    .select("id")
+    .single();
+  if (error) throw new Error(`개발 일기 시드 실패: ${error.message}`);
+  for (const name of tagNames) {
+    const tag = await service
+      .from("tags")
+      .insert({ name })
+      .select("id")
+      .single();
+    if (tag.error) throw new Error(`태그 시드 실패: ${tag.error.message}`);
+    const link = await service
+      .from("dev_log_tags")
+      .insert({ dev_log_id: data.id, tag_id: tag.data.id });
+    if (link.error) throw new Error(`태그 연결 실패: ${link.error.message}`);
+  }
+  return data.id;
+}
+
+/** 전체 개발 일기 수를 센다(시드 + `[e2e]`). 페이지 수·마지막 페이지 카드 수의 기대값 계산에 쓴다 */
+export async function countDevLogs(): Promise<number> {
+  const { count, error } = await createServiceClient()
+    .from("dev_logs")
+    .select("id", { count: "exact", head: true });
+  if (error) throw new Error(`개발 일기 수 조회 실패: ${error.message}`);
+  return count ?? 0;
+}
+
 /** 제목이 `[e2e]`로 시작하는 개발 일기 수를 센다 */
 export async function countE2eDevLogs(): Promise<number> {
   const { count, error } = await createServiceClient()
