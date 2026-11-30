@@ -245,7 +245,7 @@ test.describe("게시글 수정 모드 (방문자)", () => {
   });
 });
 
-// 프로덕션 빌드에서도 관리자 [수정]·[삭제]가 열려 있고 개발 일기·프로필의 더미 경로는 닫혀 있는지 확인한다.
+// 프로덕션 빌드에서도 관리자 [수정]·[삭제]가 열려 있고 프로필의 더미 경로는 닫혀 있는지 확인한다.
 // 프로덕션 빌드(`E2E_PRODUCTION_BUILD=1`, 실행 중인 `next start` 포트를 E2E_PORT로 지정)에서만 실행한다.
 test.describe("프로덕션 빌드의 게시글 수정 노출", () => {
   test.skip(
@@ -271,10 +271,9 @@ test.describe("프로덕션 빌드의 게시글 수정 노출", () => {
     ).toBeVisible();
   });
 
-  test("개발 일기·프로필 쪽 더미 경로는 여전히 404다", async ({ page }) => {
-    for (const path of ["/dev-logs/new", "/profile/edit"]) {
-      const response = await page.goto(path);
-      expect(response?.status()).toBe(404);
-    }
+  // /dev-logs/new는 Task 022-C에서 열었다(dev-log-prod-gate.spec.ts가 검증한다)
+  test("프로필 수정 더미 경로는 여전히 404다", async ({ page }) => {
+    const response = await page.goto("/profile/edit");
+    expect(response?.status()).toBe(404);
   });
 });

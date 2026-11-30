@@ -1,0 +1,67 @@
+import { expect } from "@playwright/test";
+import { createServiceClient } from "./admin-session";
+import { E2E_PREFIX } from "./post-seed";
+
+// 개발 일기 쓰기 E2E가 공유하는 시드 보호·정리 도구. 운영 Supabase를 함께 쓰므로
+// 테스트가 만든 `[e2e]` 일기·태그만 지우고, 원래 있던 시드 일기는 시작 시점에 기록해 두었다가 끝에서 같은지 확인한다.
+
+/** 테스트가 만든 개발 일기·태그 접두어 (게시글 E2E와 같은 값) */
+export { E2E_PREFIX };
+
+/**
+ * `[e2e]`가 아닌 개발 일기(시드)의 id를 정렬해 돌려준다. 테스트 시작 시점의 기준값으로 쓴다.
+ */
+export async function snapshotSeedDevLogIds(): Promise<string[]> {
+  const { data, error } = await createServiceClient()
+    .from("dev_logs")
+    .select("id")
+    .not("title", "like", `${E2E_PREFIX}%`);
+  if (error) throw new Error(`시드 개발 일기 조회 실패: ${error.message}`);
+  return data.map((row) => row.id).sort();
+}
+
+/**
+ * 시드 개발 일기가 기록해 둔 그대로인지 확인한다. 하나라도 사라지거나 늘면 실패한다.
+ * @param expected snapshotSeedDevLogIds가 돌려준 기준값
+ */
+export async function assertSeedDevLogsIntact(
+  expected: string[],
+): Promise<void> {
+  expect(
+    await snapshotSeedDevLogIds(),
+    "시드 개발 일기가 바뀌었습니다",
+  ).toEqual(expected);
+}
+
+/** 남은 `[e2e]` 개발 일기·태그를 서비스 키로 지운다(dev_log_tags는 cascade) */
+export async function cleanupDevLogs(): Promise<void> {
+  const service = createServiceClient();
+  await service.from("dev_logs").delete().like("title", `${E2E_PREFIX}%`);
+  await service.from("tags").delete().like("name", `${E2E_PREFIX}%`);
+}
+
+/** 제목으로 개발 일기와 연결된 태그 이름을 조회한다 */
+export async function readDevLogByTitle(title: string) {
+  const { data, error } = await createServiceClient()
+    .from("dev_logs")
+    .select("id, github_url, thumbnail_url, dev_log_tags(tags(name))")
+    .eq("title", title)
+    .maybeSingle();
+  if (error) throw new Error(`개발 일기 조회 실패: ${error.message}`);
+  if (!data) return null;
+  // 생성 타입은 조인 결과를 배열로 추론하지만 런타임에는 단일 객체라 둘 다 받는다
+  const tagNames = data.dev_log_tags.flatMap((link) =>
+    [link.tags].flat().map((tag) => tag.name),
+  );
+  return { id: data.id, githubUrl: data.github_url, tagNames };
+}
+
+/** 제목이 `[e2e]`로 시작하는 개발 일기 수를 센다 */
+export async function countE2eDevLogs(): Promise<number> {
+  const { count, error } = await createServiceClient()
+    .from("dev_logs")
+    .select("id", { count: "exact", head: true })
+    .like("title", `${E2E_PREFIX}%`);
+  if (error) throw new Error(`개발 일기 개수 조회 실패: ${error.message}`);
+  return count ?? 0;
+}
