@@ -83,7 +83,7 @@ export function DevLogCard({
               target="_blank"
               rel="noopener noreferrer"
               aria-label="GitHub 저장소 열기"
-              className="relative z-10 inline-flex items-center gap-1 rounded text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              className="relative z-10 inline-flex min-h-6 items-center gap-1 rounded text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
             >
               GitHub
               <ExternalLink className="size-3" aria-hidden="true" />

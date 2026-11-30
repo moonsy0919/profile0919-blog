@@ -16,7 +16,7 @@ type DevLogDetailProps = {
   isAdmin: boolean;
   /** 관리자 [수정] 링크 (같은 URL에 edit=1) */
   editHref: string;
-  /** false면 관리자에게도 [삭제]를 그리지 않는다 (삭제가 아직 더미인 동안 [수정]만 열 때 사용, 기본 true) */
+  /** false면 관리자에게도 [삭제]를 그리지 않는다 (기본 true) */
   showDelete?: boolean;
 };
 
@@ -49,7 +49,7 @@ function GithubLink({ githubUrl }: { githubUrl: string | null }) {
       target="_blank"
       rel="noopener noreferrer"
       aria-label="GitHub 저장소 열기"
-      className="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+      className="inline-flex min-h-6 w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
     >
       GitHub
       <ExternalLink className="size-3.5" aria-hidden="true" />
@@ -73,7 +73,7 @@ export function DevLogDetail({
       <div className="flex max-w-3xl flex-col gap-6">
         <Link
           href={backHref as Route}
-          className="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+          className="inline-flex min-h-6 w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="size-4" aria-hidden="true" />
           목록으로
