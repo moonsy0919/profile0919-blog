@@ -16,6 +16,8 @@ type DevLogDetailProps = {
   isAdmin: boolean;
   /** 관리자 [수정] 링크 (같은 URL에 edit=1) */
   editHref: string;
+  /** false면 관리자에게도 [삭제]를 그리지 않는다 (삭제가 아직 더미인 동안 [수정]만 열 때 사용, 기본 true) */
+  showDelete?: boolean;
 };
 
 /**
@@ -64,6 +66,7 @@ export function DevLogDetail({
   backHref,
   isAdmin,
   editHref,
+  showDelete = true,
 }: DevLogDetailProps) {
   return (
     <article className="container mx-auto max-w-5xl px-4 py-8">
@@ -91,7 +94,12 @@ export function DevLogDetail({
         </header>
         <MarkdownContent content={devLog.content} />
         {isAdmin && (
-          <AdminActions kind="devLog" id={devLog.id} editHref={editHref} />
+          <AdminActions
+            kind="devLog"
+            id={devLog.id}
+            editHref={editHref}
+            showDelete={showDelete}
+          />
         )}
       </div>
     </article>

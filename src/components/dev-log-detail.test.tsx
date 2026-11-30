@@ -4,10 +4,15 @@ import type { DevLog } from "@/lib/data";
 import { DevLogDetail } from "./dev-log-detail";
 
 vi.mock("@/components/admin-actions", () => ({
-  AdminActions: ({ kind, id, editHref }: Record<string, string>) => (
+  AdminActions: ({
+    kind,
+    id,
+    editHref,
+    showDelete,
+  }: Record<string, string | boolean | undefined>) => (
     <div data-testid="admin-actions" data-kind={kind} data-id={id}>
-      <a href={editHref}>수정</a>
-      <button type="button">삭제</button>
+      <a href={String(editHref)}>수정</a>
+      {showDelete !== false && <button type="button">삭제</button>}
     </div>
   ),
 }));
@@ -29,7 +34,7 @@ const baseLog: DevLog = {
 /** 기본 개발 일기에 일부만 덮어써 렌더링한다 */
 function renderDetail(
   overrides: Partial<DevLog> = {},
-  props: { isAdmin?: boolean; backHref?: string } = {},
+  props: { isAdmin?: boolean; backHref?: string; showDelete?: boolean } = {},
 ) {
   return render(
     <DevLogDetail
@@ -37,6 +42,7 @@ function renderDetail(
       backHref={props.backHref ?? "/dev-logs"}
       isAdmin={props.isAdmin ?? false}
       editHref="/dev-logs/d1?edit=1"
+      showDelete={props.showDelete}
     />,
   );
 }
@@ -104,5 +110,21 @@ describe("DevLogDetail", () => {
     expect(
       screen.getByRole("link", { name: "수정" }).getAttribute("href"),
     ).toBe("/dev-logs/d1?edit=1");
+  });
+
+  it("showDelete가 false면 관리자에게도 [수정]만 그리고 [삭제]는 그리지 않는다", () => {
+    renderDetail({}, { isAdmin: true, showDelete: false });
+    expect(screen.getByRole("link", { name: "수정" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "삭제" })).toBeNull();
+  });
+
+  it("showDelete를 생략하면 [삭제]도 그린다", () => {
+    renderDetail({}, { isAdmin: true });
+    expect(screen.getByRole("button", { name: "삭제" })).toBeTruthy();
+  });
+
+  it("방문자에게는 showDelete와 무관하게 관리자 버튼이 없다", () => {
+    renderDetail({}, { isAdmin: false, showDelete: true });
+    expect(screen.queryByTestId("admin-actions")).toBeNull();
   });
 });
