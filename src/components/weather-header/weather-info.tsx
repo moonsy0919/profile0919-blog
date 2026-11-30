@@ -81,7 +81,9 @@ export function WeatherInfo({ className = "" }: { className?: string }) {
 
   return (
     <div
-      className={`relative mx-auto box-border flex max-w-[1200px] flex-wrap items-center justify-between gap-x-10 gap-y-5 px-[clamp(20px,4vw,48px)] ${className}`}
+      // 작은 화면은 처음부터 세로로 쌓아 둔다. 시계·날짜가 마운트 후 넓어지면서 날씨 블록이 다음 줄로
+      // 내려가 헤더 높이가 변하는 레이아웃 이동(CLS)을 막는다.
+      className={`relative mx-auto box-border flex max-w-[1200px] flex-wrap items-center justify-between gap-x-10 gap-y-5 px-[clamp(20px,4vw,48px)] max-sm:flex-col max-sm:items-start ${className}`}
     >
       <TimeBlock
         timeLabel={TIME_THEMES[scene.timeKey].ko}

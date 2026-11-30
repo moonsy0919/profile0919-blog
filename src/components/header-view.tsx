@@ -11,8 +11,12 @@ import { cn } from "@/lib/utils";
 /** 헤더 종류: 메인(/)은 확장형, 그 외 모든 화면은 압축형 */
 export type HeaderVariant = "expanded" | "compact";
 
-/** 확장형에서 상단 바 아래 정보 영역 슬롯의 최소 높이. 상단 바(h-16)와 합쳐 최소 200px이 되게 맞춘다. */
-const EXPANDED_SLOT_CLASS = "min-h-[136px]";
+/**
+ * 확장형에서 상단 바 아래 정보 영역 슬롯의 최소 높이. 상단 바(h-16)와 합쳐 최소 200px이 되게 맞춘다.
+ * 작은 화면은 시계 아래에 날씨 블록이 쌓이므로 그 높이(약 230px)를 미리 잡아, 날씨 응답이
+ * 실패·지연되어도 헤더 높이가 변하지 않게 한다(레이아웃 이동 방지).
+ */
+const EXPANDED_SLOT_CLASS = "min-h-[230px] sm:min-h-[136px]";
 
 /** 하늘 래퍼 컴포넌트가 받는 props */
 type SkyProps = { children: ReactNode };
