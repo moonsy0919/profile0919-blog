@@ -8,6 +8,7 @@ import { devLogFormSchema } from "@/lib/validation/dev-log";
 import { zodErrorToFieldErrors } from "@/lib/validation/errors";
 import { tagNameSchema } from "@/lib/validation/fields";
 import { postFormSchema } from "@/lib/validation/post";
+import { profileFormSchema } from "@/lib/validation/profile";
 import { getViewer } from "./reads";
 import type {
   ActionErrorCode,
@@ -24,7 +25,7 @@ import type {
 } from "./types";
 
 /*
- * 쓰기 서버 액션. `createTag`(Task 020)·`createPost`(021-C)·`updatePost`(021-U)·`deletePost`(021-D)·`createDevLog`(022-C)·`updateDevLog`(022-U)·`deleteDevLog`(022-D)만 실구현이고 나머지는 더미다.
+ * 쓰기 서버 액션. `createTag`(Task 020)·`createPost`(021-C)·`updatePost`(021-U)·`deletePost`(021-D)·`createDevLog`(022-C)·`updateDevLog`(022-U)·`deleteDevLog`(022-D)·`updateProfile`(023)만 실구현이고 나머지는 더미다.
  * 더미는 데이터를 실제로 바꾸지 않고 시그니처와 반환 형태만 고정한다.
  * 관리자 재검증·Zod 검증·revalidatePath는 Task 006·016·021~023에서 이 파일 안에 채운다.
  * 프로덕션 보호는 이 함수를 부르는 더미 경로의 라우트 게이트(assertDevOnly)가 맡는다.
@@ -549,12 +550,136 @@ async function addTagRecord(tagName: string): Promise<ActionResult<Tag>> {
   }
 }
 
+/** 프로필 저장 실패 문구 */
+const PROFILE_SAVE_FAILED_MESSAGE = "저장하지 못했습니다. 다시 시도해 주세요";
+
+/** 서버 액션이 쓰는 Supabase 클라이언트 타입 */
+type ServerClient = Awaited<ReturnType<typeof createClient>>;
+
 /**
- * 프로필(표시 이름·이미지)을 수정한다.
+ * 토큰에서 본인 id(sub)를 읽는다. `profiles` 행은 본인 id로만 쓸 수 있다(RLS).
+ * @param supabase 사용자 세션 클라이언트
+ * @returns 본인 id, 없으면 null
+ */
+async function readUserId(supabase: ServerClient): Promise<string | null> {
+  const { data } = await supabase.auth.getClaims();
+  return data?.claims.sub ?? null;
+}
+
+/**
+ * 수정 전 프로필 이미지 주소를 조회한다(이미지 허용 판정에 쓴다). 행이 아직 없으면 null이다.
+ * @param supabase 사용자 세션 클라이언트
+ * @param userId 본인 id
+ */
+async function readAvatarBefore(
+  supabase: ServerClient,
+  userId: string,
+): Promise<ActionResult<{ avatarUrl: string | null }>> {
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("avatar_url")
+    .eq("id", userId)
+    .maybeSingle();
+  if (error) {
+    console.error("수정 전 프로필 조회 실패", error);
+    return fail("unknown", PROFILE_SAVE_FAILED_MESSAGE);
+  }
+  return succeed({ avatarUrl: data?.avatar_url ?? null });
+}
+
+/**
+ * 프로필 입력을 검증한다. 이미지는 비었거나 이 버킷의 `profile/` 경로이거나 수정 전 값과 같을 때만 허용한다.
+ * @param input 폼이 보낸 입력
+ * @param currentAvatar 수정 전 이미지 주소
+ */
+function parseProfileInput(
+  input: ProfileInput,
+  currentAvatar: string | null,
+): ActionResult<ProfileInput> {
+  const parsed = profileFormSchema.safeParse(input);
+  if (!parsed.success) {
+    const fieldErrors = zodErrorToFieldErrors(parsed.error);
+    const message = Object.values(fieldErrors)[0] ?? "입력값을 확인해 주세요";
+    return fail("validation", message, fieldErrors);
+  }
+  const { avatarUrl } = parsed.data;
+  const allowed =
+    !avatarUrl ||
+    isBucketImageUrl(avatarUrl, ["profile"]) ||
+    avatarUrl === currentAvatar;
+  if (!allowed) {
+    const message = "허용되지 않는 이미지 주소입니다";
+    return fail("validation", message, { avatarUrl: message });
+  }
+  return succeed(parsed.data);
+}
+
+/**
+ * 프로필 저장 오류를 분류한다. 권한 거부(42501)는 forbidden, 이름 check 위반(23514)은 필드 오류, 그 외는 unknown이다.
+ * @param error 저장 오류
+ */
+function classifyProfileError(error: { code?: string }): ActionResult<Profile> {
+  if (error.code === "42501") return fail("forbidden", "권한이 없습니다.");
+  if (error.code === "23514") {
+    const message = "표시 이름을 확인해 주세요";
+    return fail("validation", message, { displayName: message });
+  }
+  console.error("프로필 저장 실패", error);
+  return fail("unknown", PROFILE_SAVE_FAILED_MESSAGE);
+}
+
+/**
+ * `profiles` 본인 행을 upsert한다(행이 없어도 만든다). RLS가 본인·관리자 한정을 강제한다.
+ * @param supabase 사용자 세션 클라이언트
+ * @param userId 본인 id
+ * @param input 검증을 통과한 입력
+ */
+async function upsertProfile(
+  supabase: ServerClient,
+  userId: string,
+  input: ProfileInput,
+): Promise<ActionResult<Profile>> {
+  const row = {
+    id: userId,
+    display_name: input.displayName,
+    avatar_url: input.avatarUrl,
+  };
+  const { data, error } = await supabase
+    .from("profiles")
+    .upsert(row, { onConflict: "id" })
+    .select("id, display_name, avatar_url")
+    .single();
+  if (error) return classifyProfileError(error);
+  return succeed({
+    id: data.id,
+    displayName: data.display_name,
+    avatarUrl: data.avatar_url,
+  });
+}
+
+/**
+ * 프로필(표시 이름·이미지)을 수정한다. 관리자 재검증 → 본인 id → 수정 전 이미지 조회 → 입력·이미지 URL 검증 → `profiles` upsert → 캐시 재검증 순서다.
+ * 헤더 중앙 프로필은 메인(`/`)에만 있어 성공하면 `/`를 재검증한다. 예외는 던지지 않고 unknown으로 알린다.
  * @param input 표시 이름과 이미지 URL
  */
 export async function updateProfile(
   input: ProfileInput,
 ): Promise<ActionResult<Profile>> {
-  return succeed({ id: "profile-admin", ...input });
+  const viewer = await getViewer();
+  if (!viewer.isAdmin) return fail("forbidden", "권한이 없습니다.");
+  try {
+    const supabase = await createClient();
+    const userId = await readUserId(supabase);
+    if (!userId) return fail("forbidden", "권한이 없습니다.");
+    const before = await readAvatarBefore(supabase, userId);
+    if (!before.ok) return before;
+    const parsed = parseProfileInput(input, before.data.avatarUrl);
+    if (!parsed.ok) return parsed;
+    const result = await upsertProfile(supabase, userId, parsed.data);
+    if (result.ok) revalidatePath("/");
+    return result;
+  } catch (error) {
+    console.error("프로필 저장 중 예외", error);
+    return fail("unknown", PROFILE_SAVE_FAILED_MESSAGE);
+  }
 }

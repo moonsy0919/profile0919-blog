@@ -5,6 +5,9 @@ const {
   rpc,
   maybeSingle,
   deleteSelect,
+  upsertSingle,
+  upsert,
+  getClaims,
   removeBucketImage,
   createClient,
   revalidatePath,
@@ -12,18 +15,25 @@ const {
   const rpc = vi.fn();
   const maybeSingle = vi.fn();
   const deleteSelect = vi.fn();
+  const upsertSingle = vi.fn();
+  const upsert = vi.fn(() => ({ select: () => ({ single: upsertSingle }) }));
+  const getClaims = vi.fn();
   // 수정·삭제 전 글을 읽는 from().select().eq().maybeSingle() 체인과 from().delete().eq().select() 체인
   const from = vi.fn(() => ({
     select: () => ({ eq: () => ({ maybeSingle }) }),
     delete: () => ({ eq: () => ({ select: deleteSelect }) }),
+    upsert,
   }));
   return {
     getViewer: vi.fn(),
     rpc,
     maybeSingle,
     deleteSelect,
+    upsertSingle,
+    upsert,
+    getClaims,
     removeBucketImage: vi.fn(),
-    createClient: vi.fn(async () => ({ rpc, from })),
+    createClient: vi.fn(async () => ({ rpc, from, auth: { getClaims } })),
     revalidatePath: vi.fn(),
   };
 });
@@ -42,7 +52,7 @@ import {
   updatePost,
   updateProfile,
 } from "./actions";
-import type { DevLogInput, PostInput } from "./types";
+import type { DevLogInput, PostInput, ProfileInput } from "./types";
 
 const postInput: PostInput = {
   title: "새 글",
@@ -822,12 +832,132 @@ describe("createTag", () => {
   });
 });
 
-describe("프로필 액션", () => {
-  it("프로필 수정은 입력값을 반영해 돌려준다", async () => {
-    const result = await updateProfile({
-      displayName: "새 이름",
-      avatarUrl: null,
+describe("updateProfile", () => {
+  const USER = "3dc86c48-79a2-426c-bd90-d0ae9d5a9077";
+  const BUCKET =
+    "https://example.supabase.co/storage/v1/object/public/thumbnails";
+  const input: ProfileInput = { displayName: "새 이름", avatarUrl: null };
+  const row = { id: USER, display_name: "새 이름", avatar_url: null };
+
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    getViewer.mockReset().mockResolvedValue({ isAdmin: true });
+    getClaims
+      .mockReset()
+      .mockResolvedValue({ data: { claims: { sub: USER } }, error: null });
+    maybeSingle
+      .mockReset()
+      .mockResolvedValue({ data: { avatar_url: null }, error: null });
+    upsert.mockClear();
+    upsertSingle.mockReset().mockResolvedValue({ data: row, error: null });
+    createClient.mockClear();
+    revalidatePath.mockClear();
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  /** 실패 결과의 오류만 꺼낸다 */
+  async function failure(value = input) {
+    const result = await updateProfile(value);
+    if (result.ok) throw new Error("실패를 기대했습니다");
+    return result.error;
+  }
+
+  it("관리자가 아니면 DB를 부르지 않고 forbidden이다", async () => {
+    getViewer.mockResolvedValue({ isAdmin: false });
+    expect((await failure()).code).toBe("forbidden");
+    expect(createClient).not.toHaveBeenCalled();
+  });
+
+  it("토큰에서 본인 id를 못 읽으면 forbidden이고 쓰지 않는다", async () => {
+    getClaims.mockResolvedValue({ data: null, error: null });
+    expect((await failure()).code).toBe("forbidden");
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
+  it("이름 검증에 실패하면 필드 오류를 주고 쓰지 않는다", async () => {
+    const error = await failure({ ...input, displayName: "  " });
+    expect(error.code).toBe("validation");
+    expect(error.fieldErrors?.displayName).toBeTruthy();
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
+  it("이 버킷의 profile/ 경로가 아니고 수정 전 값도 아닌 이미지 주소는 거부한다", async () => {
+    for (const url of [
+      "https://evil.example.com/a.png",
+      `${BUCKET}/posts/a.png`,
+      `${BUCKET}/dev-logs/a.png`,
+    ]) {
+      const error = await failure({ ...input, avatarUrl: url });
+      expect(error.code).toBe("validation");
+      expect(error.fieldErrors?.avatarUrl).toBeTruthy();
+    }
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
+  it("수정 전 값과 같은 이미지 주소는 버킷 밖이어도 허용한다", async () => {
+    const legacy = "https://example.com/legacy.png";
+    maybeSingle.mockResolvedValue({
+      data: { avatar_url: legacy },
+      error: null,
     });
-    expect(result.ok && result.data.displayName).toBe("새 이름");
+    expect((await updateProfile({ ...input, avatarUrl: legacy })).ok).toBe(
+      true,
+    );
+  });
+
+  it("성공하면 본인 id로 upsert하고 메인을 재검증한 뒤 저장된 프로필을 돌려준다", async () => {
+    const avatarUrl = `${BUCKET}/profile/a.png`;
+    upsertSingle.mockResolvedValue({
+      data: { ...row, avatar_url: avatarUrl },
+      error: null,
+    });
+    const result = await updateProfile({ ...input, avatarUrl });
+    expect(result).toEqual({
+      ok: true,
+      data: { id: USER, displayName: "새 이름", avatarUrl },
+    });
+    expect(upsert).toHaveBeenCalledWith(
+      { id: USER, display_name: "새 이름", avatar_url: avatarUrl },
+      { onConflict: "id" },
+    );
+    expect(revalidatePath).toHaveBeenCalledWith("/");
+  });
+
+  it("이미지를 제거하면 avatar_url을 null로 쓴다", async () => {
+    await updateProfile(input);
+    expect(upsert).toHaveBeenCalledWith(
+      expect.objectContaining({ avatar_url: null }),
+      expect.anything(),
+    );
+  });
+
+  it("프로필 행이 아직 없어도 저장된다(수정 전 이미지는 null로 본다)", async () => {
+    maybeSingle.mockResolvedValue({ data: null, error: null });
+    expect((await updateProfile(input)).ok).toBe(true);
+  });
+
+  it("RLS 거부는 forbidden, 이름 check 위반은 필드 오류다", async () => {
+    upsertSingle.mockResolvedValue({ data: null, error: { code: "42501" } });
+    expect((await failure()).code).toBe("forbidden");
+    upsertSingle.mockResolvedValue({ data: null, error: { code: "23514" } });
+    const error = await failure();
+    expect(error.code).toBe("validation");
+    expect(error.fieldErrors?.displayName).toBeTruthy();
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("조회 오류·저장 오류·예외는 unknown이고 재검증하지 않는다", async () => {
+    maybeSingle.mockResolvedValue({ data: null, error: { code: "XX000" } });
+    expect((await failure()).code).toBe("unknown");
+    maybeSingle.mockResolvedValue({ data: null, error: null });
+    upsertSingle.mockResolvedValue({ data: null, error: { code: "XX000" } });
+    expect((await failure()).code).toBe("unknown");
+    upsertSingle.mockRejectedValue(new Error("네트워크"));
+    expect((await failure()).code).toBe("unknown");
+    expect(revalidatePath).not.toHaveBeenCalled();
   });
 });
