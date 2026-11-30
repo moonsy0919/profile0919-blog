@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { hasAdminSessionEnv, loginAsAdmin } from "./helpers/admin-session";
+import { readProfileRow } from "./helpers/profile-seed";
 
 // /login은 프로덕션에 열려 있어 CI에서도 검증한다. 실제 로그인·세션은 auth.spec.ts(로컬 전용)가 맡는다.
 
@@ -39,14 +40,18 @@ test.describe("로그인 페이지", () => {
 });
 
 test.describe("프로필 수정 페이지", () => {
-  // 프로필 수정은 더미 게이트라 프로덕션(CI)에서는 404이고, 관리자 로그인이 필요하다. 로컬 개발 서버 전용
-  test.skip(Boolean(process.env.CI), "더미 기반 화면은 로컬 개발 서버 전용");
+  // 프로필 수정(Task 023)은 실데이터를 읽고 관리자 로그인이 필요하다. CI에는 Supabase·관리자 계정이 없어 로컬 전용
+  // (저장 실행은 profile-edit.spec.ts가 검증하고, 여기서는 저장하지 않는 폼 동작만 본다)
+  test.skip(Boolean(process.env.CI), "Supabase·관리자 계정이 필요해 로컬 전용");
   test.skip(!hasAdminSessionEnv(), "관리자 세션 주입용 환경 변수가 필요합니다");
   test.beforeEach(async ({ context }) => loginAsAdmin(context));
 
   test("현재 프로필 값으로 채워져 열린다", async ({ page }) => {
     await page.goto("/profile/edit");
-    await expect(page.getByLabel("표시 이름")).toHaveValue("관리자");
+    const row = await readProfileRow();
+    await expect(page.getByLabel("표시 이름")).toHaveValue(
+      row?.displayName ?? "",
+    );
     await expect(page.locator("h1")).toHaveText("프로필 수정");
   });
 
@@ -92,13 +97,6 @@ test.describe("프로필 수정 페이지", () => {
     await page.getByLabel("표시 이름").fill("새 이름");
     await page.getByRole("button", { name: "취소" }).click();
     await page.getByRole("button", { name: "나가기" }).click();
-    await expect(page).toHaveURL(/\/$/);
-  });
-
-  test("저장하면 메인으로 이동한다", async ({ page }) => {
-    await page.goto("/profile/edit");
-    await page.getByLabel("표시 이름").fill("새 이름");
-    await page.getByRole("button", { name: "저장" }).click();
     await expect(page).toHaveURL(/\/$/);
   });
 });

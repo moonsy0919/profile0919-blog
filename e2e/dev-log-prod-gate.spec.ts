@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { hasAdminSessionEnv, loginAsAdmin } from "./helpers/admin-session";
 import { firstDevLogPath } from "./helpers/dev-log";
 
-// 프로덕션 빌드(`next start`)에서만 의미가 있다: 개발 일기는 게시(Task 022-C)·수정(Task 022-U)·삭제(Task 022-D)가 모두 열렸다.
+// 프로덕션 빌드(`next start`)에서만 의미가 있다: 개발 일기는 게시(Task 022-C)·수정(Task 022-U)·삭제(Task 022-D)가, 프로필 수정(Task 023)이 모두 열렸다.
 // 예: npm run build && npm run start -- -p 3200 → E2E_PROD_BUILD=1 E2E_PORT=3200 npx playwright test dev-log-prod-gate
 // 삭제 실행은 시드 일기를 지우지 않도록 여기서는 다이얼로그를 열고 [취소]까지만 확인한다(실행은 dev-log-delete.spec.ts).
 test.skip(
@@ -80,7 +80,7 @@ test("프로덕션에서 관리자에게 [수정]·[삭제]가 보이고 수정 
   await expect(page).toHaveURL(detail);
 });
 
-test("프로덕션에서 방문자의 ?edit=1은 로그인으로, 없는 id는 404, 프로필 수정은 404다", async ({
+test("프로덕션에서 방문자의 ?edit=1·프로필 수정은 로그인으로, 없는 id는 404다", async ({
   page,
 }) => {
   const detail = await firstDevLogPath(page);
@@ -94,6 +94,25 @@ test("프로덕션에서 방문자의 ?edit=1은 로그인으로, 없는 id는 4
     "/dev-logs/00000000-0000-4000-8000-000000000000?edit=1",
   );
   expect(missing?.status()).toBe(404);
-  const profile = await page.goto("/profile/edit");
-  expect(profile?.status()).toBe(404);
+  const profile = await page.request.get("/profile/edit", {
+    maxRedirects: 0,
+  });
+  expect(profile.status()).toBe(307);
+  expect(profile.headers()["location"]).toContain(
+    "/login?next=%2Fprofile%2Fedit",
+  );
+});
+
+test("프로덕션에서 관리자에게 프로필 수정 폼이 열린다(저장하지 않음)", async ({
+  page,
+  context,
+}) => {
+  await loginAsAdmin(context);
+  const response = await page.goto("/profile/edit");
+  expect(response?.status()).toBe(200);
+  await expect(page.locator("h1")).toHaveText("프로필 수정");
+  await expect(page.getByLabel("표시 이름")).not.toHaveValue("");
+  // 변경 없이 [취소]하면 바로 메인으로 돌아간다
+  await page.getByRole("button", { name: "취소" }).click();
+  await expect(page).toHaveURL(/\/$/);
 });
