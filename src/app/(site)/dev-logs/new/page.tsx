@@ -1,11 +1,9 @@
 import { DevLogForm } from "@/components/dev-log-form";
 import { getTags } from "@/lib/data";
 import { requireAdmin } from "@/lib/auth/require-admin";
-import { assertDevOnly } from "@/lib/dev-gate";
 
-/** 개발 일기 게시(/dev-logs/new). */
+/** 개발 일기 게시(/dev-logs/new). 프로덕션에도 열려 있고 관리자만 쓸 수 있다(비관리자는 로그인으로 보낸다). */
 export default async function DevLogNewPage() {
-  assertDevOnly();
   await requireAdmin("/dev-logs/new");
   const tags = await getTags();
   return <DevLogForm tags={tags} />;

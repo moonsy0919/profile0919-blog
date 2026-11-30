@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { isBucketImageUrl } from "@/lib/storage/paths";
 import { removeBucketImage } from "@/lib/storage/remove-server";
 import { createClient } from "@/lib/supabase/server";
+import { devLogFormSchema } from "@/lib/validation/dev-log";
 import { zodErrorToFieldErrors } from "@/lib/validation/errors";
 import { tagNameSchema } from "@/lib/validation/fields";
 import { postFormSchema } from "@/lib/validation/post";
@@ -24,7 +25,7 @@ import type {
 } from "./types";
 
 /*
- * 쓰기 서버 액션. `createTag`(Task 020)·`createPost`(021-C)·`updatePost`(021-U)·`deletePost`(021-D)만 실구현이고 나머지는 더미다.
+ * 쓰기 서버 액션. `createTag`(Task 020)·`createPost`(021-C)·`updatePost`(021-U)·`deletePost`(021-D)·`createDevLog`(022-C)만 실구현이고 나머지는 더미다.
  * 더미는 데이터를 실제로 바꾸지 않고 시그니처와 반환 형태만 고정한다.
  * 관리자 재검증·Zod 검증·revalidatePath는 Task 006·016·021~023에서 이 파일 안에 채운다.
  * 프로덕션 보호는 이 함수를 부르는 더미 경로의 라우트 게이트(assertDevOnly)가 맡는다.
@@ -261,15 +262,101 @@ export async function deletePost(id: string): Promise<ActionResult<null>> {
   return result;
 }
 
+/** 개발 일기 저장에 실패했을 때 보일 문구 */
+const DEV_LOG_SAVE_FAILED_MESSAGE = "저장하지 못했습니다. 다시 시도해 주세요";
+
+/** GitHub URL check 위반 문구와 DB 제약 이름(Zod가 먼저 막지만 서버 직접 호출에 대비한다) */
+const GITHUB_URL_MESSAGE =
+  "https://github.com/ 로 시작하는 주소를 입력해 주세요";
+const GITHUB_URL_CONSTRAINT = "dev_logs_github_url_check";
+
 /**
- * 개발 일기를 게시한다.
+ * 개발 일기 입력을 검증한다. Zod 스키마(폼과 공용) 뒤에 썸네일이 이 버킷의 `dev-logs/` 경로인지 확인한다.
+ * @param input 폼이 보낸 입력
+ */
+function parseDevLogInput(input: DevLogInput): ActionResult<DevLogInput> {
+  const parsed = devLogFormSchema.safeParse(input);
+  if (!parsed.success) {
+    const fieldErrors = zodErrorToFieldErrors(parsed.error);
+    const message = Object.values(fieldErrors)[0] ?? "입력값을 확인해 주세요";
+    return fail("validation", message, fieldErrors);
+  }
+  const { thumbnailUrl } = parsed.data;
+  if (thumbnailUrl && !isBucketImageUrl(thumbnailUrl, ["dev-logs"])) {
+    const message = "허용되지 않는 이미지 주소입니다";
+    return fail("validation", message, { thumbnailUrl: message });
+  }
+  return succeed(parsed.data);
+}
+
+/**
+ * RPC 오류가 GitHub URL check 위반인지 판별한다(다른 check인 제목·본문 위반과 구분하려고 제약 이름을 본다).
+ * @param error RPC 오류 (없으면 null)
+ */
+function isGithubUrlViolation(
+  error: { code?: string; message?: string } | null,
+): boolean {
+  return (
+    error?.code === "23514" &&
+    Boolean(error.message?.includes(GITHUB_URL_CONSTRAINT))
+  );
+}
+
+/**
+ * 사용자 세션의 서버 클라이언트로 `save_dev_log`를 호출한다(security invoker라 RLS가 적용된다).
+ * GitHub URL check 위반(23514)은 githubUrl 필드 오류, 그 외·빈 행·예외는 일반 오류(unknown)다.
+ * @param input 검증을 통과한 입력
+ */
+async function callSaveDevLog(
+  input: DevLogInput,
+): Promise<ActionResult<DevLogRef>> {
+  try {
+    const supabase = await createClient();
+    // 생성 타입이 nullable 인자를 표현하지 못해 null(id 없음·썸네일 없음·GitHub URL 없음)은 단언으로 넘긴다
+    const { data, error } = await supabase.rpc("save_dev_log", {
+      p_id: null as unknown as string,
+      p_title: input.title,
+      p_content: input.content,
+      p_thumbnail_url: input.thumbnailUrl as string,
+      p_github_url: input.githubUrl as string,
+      p_tag_ids: input.tagIds,
+    });
+    if (isGithubUrlViolation(error)) {
+      return fail("validation", GITHUB_URL_MESSAGE, {
+        githubUrl: GITHUB_URL_MESSAGE,
+      });
+    }
+    if (error || !data?.id) {
+      console.error("개발 일기 저장 실패", error);
+      return fail("unknown", DEV_LOG_SAVE_FAILED_MESSAGE);
+    }
+    return succeed({ id: data.id });
+  } catch (error) {
+    console.error("개발 일기 저장 중 예외", error);
+    return fail("unknown", DEV_LOG_SAVE_FAILED_MESSAGE);
+  }
+}
+
+/**
+ * 개발 일기를 게시한다. 관리자 재검증 → 입력·이미지 URL 검증 → `save_dev_log` → 캐시 재검증 순서다.
+ * 권한 없음(forbidden)·검증 실패(validation)·그 외(unknown)로 알리고 예외는 던지지 않는다.
  * @param input 제목·본문·썸네일 URL·GitHub URL·태그 id
  */
 export async function createDevLog(
   input: DevLogInput,
 ): Promise<ActionResult<DevLogRef>> {
-  void input;
-  return succeed({ id: "devlog-new" });
+  const viewer = await getViewer();
+  if (!viewer.isAdmin) return fail("forbidden", "권한이 없습니다.");
+
+  const parsed = parseDevLogInput(input);
+  if (!parsed.ok) return parsed;
+
+  const result = await callSaveDevLog(parsed.data);
+  if (result.ok) {
+    revalidatePath("/");
+    revalidatePath("/dev-logs");
+  }
+  return result;
 }
 
 /**
