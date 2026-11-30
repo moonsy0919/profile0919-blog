@@ -71,7 +71,7 @@ describe("DevLogDetail", () => {
   });
 
   it("썸네일이 있으면 이미지를 그린다", () => {
-    const { container } = renderDetail({ thumbnailUrl: "/dummy/log.png" });
+    const { container } = renderDetail({ thumbnailUrl: "/images/log.png" });
     expect(container.querySelector("img")).not.toBeNull();
   });
 

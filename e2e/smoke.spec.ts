@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * 프로덕션에서 404로 닫혀야 하는 더미 기반 경로 (개발 서버에서는 열려 있다).
+ * 프로덕션에서 404로 닫혀야 하는 개발 전용 경로 (개발 서버에서는 열려 있다).
  * /login은 Task 016, /posts/[slug]·/dev-logs·/dev-logs/[id] 읽기 모드는 Task 018·019, /posts/new는 Task 021-C, 게시글 ?edit=1은 Task 021-U, /dev-logs/new는 Task 022-C, 개발 일기 ?edit=1은 Task 022-U, /profile/edit은 Task 023에서 열었으므로 제외한다
  * (/posts/new·/dev-logs/new·?edit=1·/profile/edit의 비관리자 로그인 리디렉션은 post-create·dev-log-create·post-edit·dev-log-edit·auth.spec.ts가 검증한다.
  * 모두 DB를 읽으므로 Supabase 환경 변수가 없는 CI에서는 검증하지 않는다).
@@ -213,10 +213,10 @@ test("/dev-logs는 프로덕션에도 열려 있어 404가 아니다", async ({ 
   expect(response.status()).not.toBe(404);
 });
 
-test.describe("더미 게이트 (프로덕션 빌드 전용)", () => {
+test.describe("개발 전용 게이트 (프로덕션 빌드 전용)", () => {
   test.skip(
     !process.env.CI,
-    "개발 서버에서는 더미 경로가 열려 있어 프로덕션 빌드(CI)에서만 검증한다",
+    "개발 서버에서는 개발 전용 경로가 열려 있어 프로덕션 빌드(CI)에서만 검증한다",
   );
 
   for (const path of gatedPaths) {

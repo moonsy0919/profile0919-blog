@@ -175,12 +175,12 @@ describe("PostForm 수정", () => {
   });
 
   it("썸네일이 사이트 내부 경로인 글도 변경 없이 저장된다", async () => {
-    const withThumb = { ...post, thumbnailUrl: "/dummy/post-01.png" };
+    const withThumb = { ...post, thumbnailUrl: "/images/post-01.png" };
     render(<PostForm {...props} post={withThumb} />);
     fireEvent.click(saveButton());
     await waitFor(() =>
       expect(updatePost).toHaveBeenCalledWith(
-        expect.objectContaining({ thumbnailUrl: "/dummy/post-01.png" }),
+        expect.objectContaining({ thumbnailUrl: "/images/post-01.png" }),
       ),
     );
   });

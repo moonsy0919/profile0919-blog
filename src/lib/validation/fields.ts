@@ -47,8 +47,8 @@ function isHttpUrl(value: string): boolean {
 }
 
 /**
- * 사이트 내부 경로(예: /dummy/post-01.png)인지 확인한다. 프로토콜 상대 주소(//host)는 제외한다.
- * 더미 데이터의 썸네일이 이 형태라 수정 폼이 기존 값을 그대로 저장할 수 있어야 한다.
+ * 사이트 내부 경로(예: /images/post-01.png)인지 확인한다. 프로토콜 상대 주소(//host)는 제외한다.
+ * 이 버킷 밖의 기존 썸네일(내부 경로)도 수정 폼이 그대로 저장할 수 있어야 한다.
  * @param value 검사할 문자열
  */
 function isSitePath(value: string): boolean {

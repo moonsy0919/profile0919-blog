@@ -79,7 +79,7 @@ describe("extractExcerpt", () => {
     expect(extractExcerpt("본문", -1)).toBe("");
   });
 
-  it("더미 게시글 본문에서 기호가 남지 않는다", () => {
+  it("마크다운 게시글 본문에서 기호가 남지 않는다", () => {
     expect(
       extractExcerpt("# 시작\n\n개인 블로그를 만들며 **기록**을 시작합니다."),
     ).toBe("시작 개인 블로그를 만들며 기록을 시작합니다.");

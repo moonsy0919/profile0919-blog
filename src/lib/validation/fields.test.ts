@@ -253,8 +253,8 @@ describe("thumbnailUrlSchema", () => {
   });
 
   it("사이트 내부 경로(/…)는 통과시키고 프로토콜 상대 주소(//)는 거부한다", () => {
-    expect(parsed(thumbnailUrlSchema, "/dummy/post-01.png")).toBe(
-      "/dummy/post-01.png",
+    expect(parsed(thumbnailUrlSchema, "/images/post-01.png")).toBe(
+      "/images/post-01.png",
     );
     expect(thumbnailUrlSchema.safeParse("//evil.com/a.png").success).toBe(
       false,

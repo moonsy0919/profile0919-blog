@@ -37,7 +37,7 @@ describe("ThumbnailField 업로드 표시", () => {
   });
 
   it("disabled면 파일 선택과 제거 버튼이 막힌다", () => {
-    setup({ src: "/dummy/a.png", disabled: true });
+    setup({ src: "/images/a.png", disabled: true });
     expect(screen.getByLabelText("썸네일").hasAttribute("disabled")).toBe(true);
     expect(
       screen

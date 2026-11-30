@@ -34,7 +34,7 @@ describe("removeBucketImage", () => {
       undefined,
       "",
       "https://evil.test/posts/a.png",
-      "/dummy/a.png",
+      "/images/a.png",
       `${BUCKET}/dev-logs/a.png`,
       `${BUCKET}/posts/sub/a.png`,
     ]) {

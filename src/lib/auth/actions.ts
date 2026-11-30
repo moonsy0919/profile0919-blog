@@ -12,7 +12,7 @@ import {
 } from "./login-flow";
 
 /*
- * 인증 서버 액션. data 계층(더미 → 실데이터 교체 대상)과 분리해 이 폴더에 둔다.
+ * 인증 서버 액션. data 계층과 분리해 이 폴더에 둔다.
  * 실제 처리는 login-flow.ts가 하고, 여기서는 예외(서비스 키 누락·DB 오류 등)를 사용자용 실패 결과로 바꾼다.
  * 예외 대신 ActionResult를 돌려주는 규약은 data/actions.ts와 같다.
  * 'use server' 파일은 async 함수만 export할 수 있으므로 헬퍼는 export하지 않는다.
