@@ -6,7 +6,7 @@ import {
   countDevLogs,
   E2E_PREFIX,
   seedDevLog,
-  snapshotSeedDevLogIds,
+  snapshotSeedDevLogs,
 } from "./helpers/dev-log-seed";
 
 // 게시한 개발 일기가 읽기 화면(메인 영역·목록·상세·sitemap·게시글 사이드바)에 올바르게 나타나는지 검증한다(Task 022-R).
@@ -55,7 +55,7 @@ test.describe("개발 일기 생성물 읽기 검증 (실데이터)", () => {
 
   test.beforeAll(async () => {
     await cleanupDevLogs();
-    seedIds = await snapshotSeedDevLogIds();
+    seedIds = await snapshotSeedDevLogs();
   });
 
   test.beforeEach(async ({ context }) => {

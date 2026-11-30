@@ -87,10 +87,15 @@ export async function seedPost({
   return data.id;
 }
 
-/** 버킷에 이미지를 올리고 객체 경로와 공개 URL을 돌려준다 */
-export async function seedImage(): Promise<{ path: string; url: string }> {
+/**
+ * 버킷에 이미지를 올리고 객체 경로와 공개 URL을 돌려준다
+ * @param folder 올릴 폴더 (기본 `posts`, 개발 일기는 `dev-logs`)
+ */
+export async function seedImage(
+  folder: "posts" | "dev-logs" = "posts",
+): Promise<{ path: string; url: string }> {
   const storage = createServiceClient().storage.from("thumbnails");
-  const path = `posts/e2e-seed-${suffix()}.png`;
+  const path = `${folder}/e2e-seed-${suffix()}.png`;
   const { error } = await storage.upload(path, PNG, {
     contentType: "image/png",
   });

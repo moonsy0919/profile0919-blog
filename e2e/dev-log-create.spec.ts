@@ -6,7 +6,7 @@ import {
   countE2eDevLogs,
   E2E_PREFIX,
   readDevLogByTitle,
-  snapshotSeedDevLogIds,
+  snapshotSeedDevLogs,
 } from "./helpers/dev-log-seed";
 
 // 개발 일기 게시(Task 022-C)를 실데이터로 검증한다. 운영 Supabase에 쓰므로 만든 일기·태그에는 `[e2e]`를 붙이고
@@ -46,7 +46,7 @@ test.describe("개발 일기 게시 (실데이터)", () => {
 
   test.beforeAll(async () => {
     await cleanupDevLogs();
-    seedIds = await snapshotSeedDevLogIds();
+    seedIds = await snapshotSeedDevLogs();
     expect(seedIds.length, "시드 개발 일기가 있어야 합니다").toBeGreaterThan(0);
   });
 
