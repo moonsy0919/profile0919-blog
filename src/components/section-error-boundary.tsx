@@ -1,6 +1,7 @@
 "use client";
 
-import { Component, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { Component, type ReactNode, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 
 type Props = {
@@ -31,20 +32,46 @@ export class SectionErrorBoundary extends Component<Props, State> {
   render() {
     if (!this.state.failed) return this.props.children;
     return (
-      <div
-        role="alert"
-        className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border px-4 py-12 text-center"
-      >
-        <p className="text-muted-foreground">
-          {this.props.label}을(를) 불러오지 못했습니다
-        </p>
-        <Button
-          variant="outline"
-          onClick={() => this.setState({ failed: false })}
-        >
-          다시 시도
-        </Button>
-      </div>
+      <SectionErrorFallback
+        label={this.props.label}
+        onReset={() => this.setState({ failed: false })}
+      />
     );
   }
+}
+
+/**
+ * 영역 오류 안내와 [다시 시도].
+ * 서버 컴포넌트가 던진 오류는 상태만 되돌려서는 같은 결과를 다시 쓰기 때문에,
+ * 서버 데이터를 새로 받는 router.refresh()와 경계 초기화를 한 전환 안에서 함께 한다.
+ */
+function SectionErrorFallback({
+  label,
+  onReset,
+}: {
+  label: string;
+  onReset: () => void;
+}) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+
+  /** 서버 데이터를 다시 받고 영역을 다시 그린다 */
+  function retry() {
+    startTransition(() => {
+      router.refresh();
+      onReset();
+    });
+  }
+
+  return (
+    <div
+      role="alert"
+      className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border px-4 py-12 text-center"
+    >
+      <p className="text-muted-foreground">{label}을(를) 불러오지 못했습니다</p>
+      <Button variant="outline" disabled={pending} onClick={retry}>
+        다시 시도
+      </Button>
+    </div>
+  );
 }
