@@ -37,7 +37,7 @@ src/
 │   ├── (main)/            # 메인(/) — 확장형 헤더 (layout.tsx, page.tsx). 게시글 영역(`posts` 실데이터, Task 018)과 개발 일기 영역(`dev_logs` 실데이터, Task 019)은 프로덕션에도 열려 있고 각각 Suspense·SectionErrorBoundary로 감싼다. 개발 일기 영역의 관리자 [게시]는 `createDevLog` 실연동(Task 022-C)으로 프로덕션에도 보인다
 │   ├── (site)/            # 그 외 페이지 — 압축형 헤더. 게시글 상세(posts/[slug])는 `posts` 실데이터(Task 018)로 읽기 모드가 프로덕션에 열려 있고(없는 slug는 HTTP 404, 관리자 [수정]·[삭제]와 `?edit=1` 수정 모드는 `updatePost`·`deletePost` 실연동(Task 021-U·021-D)으로 프로덕션에도 열려 있고 비관리자의 `?edit=1`은 `/login?next=`로 보낸다), 개발 일기 목록(dev-logs)·상세(dev-logs/[id])도 `dev_logs` 실데이터(Task 019)로 읽기 모드가 프로덕션에 열려 있다(없는 id·uuid가 아닌 id는 HTTP 404, 관리자 [수정]·[삭제]와 `?edit=1` 수정 폼은 `updateDevLog`·`deleteDevLog` 실연동(Task 022-U·022-D)으로 프로덕션에도 열려 있고 비관리자의 `?edit=1`은 `/login?next=`로 보낸다), 작성 폼: posts/new(PostForm — Task 021-C에서 프로덕션에 열림, `requireAdmin`만 거침)·dev-logs/new(DevLogForm — Task 022-C에서 프로덕션에 열림, `requireAdmin`만 거침), 폼 화면: login(LoginForm, 프로덕션에 열림 — 이미 로그인한 관리자는 `next`로 보냄)·profile/edit(ProfileForm, getProfile 값으로 초기화 — Task 023에서 프로덕션에 열림, `requireAdmin`만 거침). 작성 페이지·프로필 수정 페이지와 상세 `?edit=1`은 `requireAdmin`으로 비관리자를 `/login?next=`(edit=1·tag·page 포함)로 보낸다(Task 016)
 │   ├── (dev)/             # 개발 전용 — layout에서 assertDevOnly()(프로덕션 404), weather-header 미리보기(날씨 11종 × 시간대 6종 = 66개 조합)
-│   ├── api/weather/       # 공개 날씨 API (Route Handler). Open-Meteo 서울 고정, API 키 불필요, 30분 서버 캐시, 3초 타임아웃, 실패 시 502
+│   ├── api/weather/       # 공개 날씨 API (Route Handler). Open-Meteo 서울 고정, API 키 불필요, 30분 서버 데이터 캐시 + CDN 캐시(`s-maxage=600, stale-while-revalidate=3600`, 502는 `no-store`), 3초 타임아웃, 실패 시 502. 조회 로직은 `lib/weather/fetch-weather.ts`가 갖고 이 라우트와 헤더 서버 렌더링이 함께 쓴다
 │   ├── not-found.tsx      # 일치하는 경로가 없는 URL의 404 페이지 (PageShell 압축형 헤더 포함 — 이 경로에는 그룹 레이아웃이 없다). 본문은 components/not-found-content.tsx를 공유한다. `(site)` 그룹 안에서 notFound()가 호출되는 경우(없는 글 slug·개발 일기 id, 프로덕션에서 닫힌 경로)는 `(site)/not-found.tsx`가 처리하며 본문만 그린다(헤더·main은 (site) 레이아웃이 이미 그리므로, 루트 404를 그대로 쓰면 헤더·main이 두 번 나온다)
 │   ├── error.tsx          # 세그먼트 오류 페이지 ("use client", retry prop 사용, 압축형 헤더 포함)
 │   ├── global-error.tsx   # 루트 레이아웃 오류 페이지 (html/body 직접 렌더링)
@@ -51,7 +51,7 @@ src/
 │   └── weather.ts         # weatherConfig — 날씨 조회 지점(서울 도시명·좌표·타임존). 정적 값만 두어 클라이언트 컴포넌트도 가져다 쓴다(siteConfig는 환경 변수에 의존하므로 클라이언트에서 직접 import하지 않는다)
 ├── components/
 │   ├── ui/                # shadcn/ui 컴포넌트 (직접 수정 가능, Prettier 제외)
-│   ├── header.tsx         # async 서버 컴포넌트 — getViewer·getProfile(확장형만, `profiles` 실데이터 — 행이 없거나 조회 실패면 null → 기본값 폴백) 조회 후 HeaderView에 전달. 확장형에만 WeatherScene·WeatherInfo·WeatherCredit(날씨 코드)를 넘겨 압축형·error.tsx 번들에 섞이지 않게 한다
+│   ├── header.tsx         # async 서버 컴포넌트 — 확장형은 서버 시각(20초 경계)·날씨(`getInitialWeather`, 800ms 안에 못 받으면 null → 클라이언트가 조회)를 `skySeed`로 하늘에 넘겨 첫 HTML부터 맞는 시간대 하늘을 그린다(밝은 낮 하늘이 먼저 보이다 바뀌는 현상 방지). getViewer·getProfile(확장형만, `profiles` 실데이터 — 행이 없거나 조회 실패면 null → 기본값 폴백) 조회 후 HeaderView에 전달. 확장형에만 WeatherScene·WeatherInfo·WeatherCredit(날씨 코드)를 넘겨 압축형·error.tsx 번들에 섞이지 않게 한다
 │   ├── header-view.tsx    # 표시 전용 헤더(동기, error.tsx 같은 클라이언트에서도 사용). 확장형은 header 1개 안에서 Sky(하늘) 위에 상단 바를 흰 글자(on-sky)로 얹고 아래 슬롯(data-header-slot, 모바일 min-h-[230px]·sm 이상 min-h-[136px] — 로딩·실패에도 높이가 변하지 않게 고정)에 정보 영역을 둔다. 중앙 프로필은 확장형만
 │   ├── header-actions.tsx # 우측 버튼: 방문자 [로그인] / 관리자 [작성][프로필][로그아웃](logout 서버 액션 폼). 방문자 HTML에는 관리 버튼이 생성되지 않음
 │   ├── profile-badge.tsx  # 헤더 중앙 프로필(이미지+이름). 메인 확장형에서만 사용
@@ -84,6 +84,7 @@ src/
 │   ├── login-form.tsx     # "use client" — /login 폼 1단계(idle/submitting/error). `authenticate`·`verifyCode`·`resendCode`·`cancelCode` prop(기본값은 서버 액션)이 `LoginStep`(redirect/code/error)을 돌려주며, 새 IP면 `LoginCodeForm`으로 바뀐다. 실패 문구는 서버가 준 것을 그대로 보인다(기본은 통일 문구 하나, 차단은 별도 안내)
 │   ├── login-code-form.tsx # "use client" — 새 IP 로그인 2단계: 이메일 인증 코드(8자리) 입력·[코드 다시 받기]·[취소]. 형식이 틀리면 서버를 부르지 않는다
 │   ├── profile-form.tsx   # "use client" — /profile/edit 폼. useProfileForm 훅이 dirty·저장·취소를 관리하고, 변경이 있으면 [취소]에서 LeaveDialog로 확인. 저장 시 `saveWithImage`(폴더 `profile`)로 이미지 업로드 → `updateProfile`(실연동, Task 023) → 저장 성공 뒤 이전 이미지 삭제(저장 실패 시 새 이미지만 삭제). profile-avatar-field.tsx는 이미지 미리보기·선택·제거 컨트롤
+│   ├── navigation-progress.tsx # "use client" — 내부 링크 클릭 후 주소가 바뀔 때까지(120ms 넘으면) 화면 위쪽에 보이는 얇은 진행 막대. `loading.tsx`를 두지 않으므로(HTTP 404 보장) 동적 페이지 이동의 반응 표시를 맡는다. next/link가 클릭을 먼저 막으므로 `defaultPrevented`는 보지 않는다. 루트 레이아웃에서 Suspense로 감싸 렌더
 │   ├── theme-provider.tsx # "use client" — next-themes 래퍼
 │   └── theme-toggle.tsx   # "use client" — 다크/라이트 전환 버튼
 └── lib/
