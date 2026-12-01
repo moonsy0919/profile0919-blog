@@ -4,20 +4,20 @@
 
 ## 기술 스택
 
-| 구분        | 사용 기술                                                           |
-| ----------- | ------------------------------------------------------------------- |
-| 프레임워크  | Next.js 16 (App Router, Turbopack), React 19                        |
-| 언어        | TypeScript 5                                                        |
-| 스타일링    | TailwindCSS v4 (`globals.css`의 CSS 변수와 `@theme`로 관리)         |
-| UI 컴포넌트 | shadcn/ui (`base-nova` 스타일, `@base-ui/react` 기반), lucide-react |
-| 테마        | next-themes (라이트/다크/시스템)                                    |
-| 데이터·인증 | Supabase (Postgres, Auth, Storage), `@supabase/ssr`                 |
-| 폼·검증     | Zod (폼 상태는 자체 훅 `use-editor-fields`로 관리)                  |
-| 마크다운    | react-markdown, remark-gfm (원시 HTML은 허용하지 않음)              |
-| 메일        | Resend (새 IP 로그인 인증 코드, 로그인 차단 알림)                   |
-| 날씨        | Open-Meteo (서버의 `/api/weather`에서만 호출, 키 불필요)            |
-| 테스트      | Vitest(단위), Playwright(E2E)                                       |
-| 배포        | Vercel (main 푸시가 곧 프로덕션 배포)                               |
+| 구분        | 사용 기술                                                             |
+| ----------- | --------------------------------------------------------------------- |
+| 프레임워크  | Next.js 16 (App Router, Turbopack), React 19                          |
+| 언어        | TypeScript 5                                                          |
+| 스타일링    | TailwindCSS v4 (`globals.css`의 CSS 변수와 `@theme`로 관리)           |
+| UI 컴포넌트 | shadcn/ui (`base-nova` 스타일, `@base-ui/react` 기반), lucide-react   |
+| 테마        | next-themes (라이트/다크/시스템)                                      |
+| 데이터·인증 | Supabase (Postgres, Auth, Storage), `@supabase/ssr`                   |
+| 폼·검증     | Zod (폼 상태는 자체 훅 `use-editor-fields`로 관리)                    |
+| 마크다운    | react-markdown, remark-gfm, remark-breaks (원시 HTML은 허용하지 않음) |
+| 메일        | Resend (새 IP 로그인 인증 코드, 로그인 차단 알림)                     |
+| 날씨        | Open-Meteo (서버의 `/api/weather`에서만 호출, 키 불필요)              |
+| 테스트      | Vitest(단위), Playwright(E2E)                                         |
+| 배포        | Vercel (main 푸시가 곧 프로덕션 배포)                                 |
 
 ## 시작하기
 

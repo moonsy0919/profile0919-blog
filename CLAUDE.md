@@ -57,7 +57,7 @@ src/
 │   ├── profile-badge.tsx  # 헤더 우측 프로필(이미지+이름, 로그인·관리 버튼 오른쪽). 메인 확장형에서만 사용
 │   ├── on-sky.ts          # 하늘 위에 얹는 버튼·글자 스타일 상수(ON_SKY_BUTTON·ON_SKY_TEXT)
 │   ├── page-shell.tsx     # Header + <main id="main-content"> 형제 구성. 그룹 레이아웃과 404·오류 화면이 공유
-│   ├── markdown-content.tsx # 마크다운 본문 렌더(react-markdown + remark-gfm, 원시 HTML 비허용). 본문 `#`은 h2로 낮추고 node prop은 DOM에 펼치지 않는다
+│   ├── markdown-content.tsx # 마크다운 본문 렌더(react-markdown + remark-gfm + remark-breaks, 원시 HTML 비허용). Enter 한 번도 줄바꿈(빈 줄은 문단 나누기). 본문 `#`은 h2로 낮추고 node prop은 DOM에 펼치지 않는다. 체크리스트는 글머리 점 없이, 구분선·코드 블록은 겹치는 스타일 없이 그린다
 │   ├── post-detail.tsx    # 게시글 상세 읽기 뷰(표시 전용) — [목록으로]·썸네일·제목·날짜·태그 칩·본문. isAdmin일 때만 AdminActions를 그린다
 │   ├── dev-log-detail.tsx # 개발 일기 상세 읽기 뷰 — 썸네일은 있을 때만, 표시 전용 태그, GitHub 새 탭 링크
 │   ├── dev-log-list-section.tsx # async 서버 컴포넌트 — `/dev-logs` 본문(4개/페이지 그리드 + Pagination basePath="/dev-logs", 관리자만 [게시] — 프로덕션에도 보인다)
@@ -66,7 +66,8 @@ src/
 │   ├── leave-dialog.tsx   # "use client" — "저장하지 않고 나갈까요?" 확인 다이얼로그. 프로필·게시글·개발 일기 폼이 공유
 │   ├── post-form.tsx / dev-log-form.tsx # "use client" — 작성·수정 폼(Task 013). `post`/`devLog` prop이 있으면 수정 모드(상세가 조회한 값으로 초기화, `cancelHref`·`readQuery`로 읽기 모드 복귀), 없으면 작성. createPost/updatePost는 실연동(`save_post`), createDevLog/updateDevLog는 실연동(`save_dev_log`). 게시글은 slug 자동 제안·변경 경고, 개발 일기는 GitHub URL(null↔빈 입력)
 │   ├── editor-form-frame.tsx / editor-fields.tsx # 두 폼의 공통 틀(읽기 뷰와 같은 max-w-5xl 안 max-w-3xl, [취소]·[저장]·LeaveDialog)과 입력 묶음(썸네일·제목·본문·태그, afterTitle/afterTags 슬롯)
-│   ├── markdown-editor.tsx # "use client" — [작성]/[미리보기] 탭(ui/tabs) 본문 에디터. 미리보기는 MarkdownContent 재사용
+│   ├── markdown-editor.tsx # "use client" — [작성]/[미리보기] 탭(ui/tabs) 본문 에디터. 미리보기는 MarkdownContent 재사용. [작성] 탭에서는 lg 이상은 입력 오른쪽 빈 공간(폭 12rem), 좁은 화면은 입력 아래에 작성 도움말 패널을 둔다
+│   ├── markdown-help-panel.tsx # "use client" — 노란 포스트잇 모양 작성 도움말(설명 전용, 클릭해도 본문에 삽입되지 않음). lg 이상은 항상 펼침, 좁은 화면은 접이식. 내용은 `lib/markdown-help.ts`의 데이터이며, 렌더러가 실제로 그리는 문법만 넣고(`####` 이하·원시 HTML·수식 등 제외) `markdown-help.test.tsx`가 예시마다 렌더 결과를 검증한다
 │   ├── tag-picker.tsx     # "use client" — 선택 칩 + 검색 combobox + [추가](`createTag` 서버 액션 — `add_tag` 실연동, 서버가 기존 태그를 돌려주면 선택 + 토스트). 글당 최대 10개. 후보의 `usageCount`가 0(또는 이번 화면에서 새로 만든 태그)이고 선택되지 않은 태그는 `unused-tag-list.tsx`에 칩으로 나와 [삭제] 확인 다이얼로그 뒤 `deleteTag`로 지운다(최종 판단은 DB 함수, 거부되면 서버 문구 토스트)
 │   ├── thumbnail-field.tsx # "use client" — 썸네일(16:9) 로컬 미리보기·선택·제거와 업로드 중·실패 표시. 업로드는 [저장] 시점에 폼이 수행(Task 020)
 │   ├── post-card.tsx      # 게시글 카드(Task 009) — 표시 전용, 테두리 없는 카드(썸네일·한 줄 제목·3줄 요약·날짜). 카드 전체가 `/posts/[slug]` 링크이고 buildDetailHref로 현재 tag/page를 쿼리에 전달. 메인의 PostListSection이 배치한다(Task 010)
