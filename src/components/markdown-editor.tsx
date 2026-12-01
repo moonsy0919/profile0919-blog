@@ -42,7 +42,7 @@ export function MarkdownEditor({
           <TabsTrigger value="preview">미리보기</TabsTrigger>
         </TabsList>
         <TabsContent value="write">
-          {/* 넓은 화면에서는 폼 폭(max-w-3xl) 오른쪽 빈 공간에 포스트잇을 띄우고(폭 12rem: 1024px+스크롤바에서도 가로 넘침 없음), 좁은 화면에서는 입력 아래에 둔다 */}
+          {/* 넓은 화면에서는 폼 폭(max-w-3xl) 오른쪽 빈 공간에 포스트잇을 띄우고(폭 12rem, 1280px 이상은 18rem: 각 구간에서 스크롤바가 있어도 가로 넘침 없음), 좁은 화면에서는 입력 아래에 둔다 */}
           <div className="relative flex flex-col gap-4">
             <Textarea
               id={id}
@@ -55,7 +55,7 @@ export function MarkdownEditor({
               className="min-h-64 font-mono"
               onChange={(event) => onChange(event.target.value)}
             />
-            <div className="lg:absolute lg:top-0 lg:left-[calc(100%+1rem)] lg:w-48">
+            <div className="lg:absolute lg:top-0 lg:left-[calc(100%+1rem)] lg:w-48 xl:w-72">
               <MarkdownHelpPanel />
             </div>
           </div>

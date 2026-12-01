@@ -47,8 +47,8 @@ export function MarkdownHelpPanel({ className }: { className?: string }) {
         className={cn(
           "flex-col gap-4 px-4 pt-2 pb-4 text-xs",
           open ? "flex" : "hidden",
-          // 화면보다 긴 도움말은 패널 안에서 스크롤해 항상 한 화면 안에 들어오게 한다
-          "lg:flex lg:max-h-[calc(100vh-8rem)] lg:overflow-y-auto",
+          // 도움말이 길어도 화면 높이의 절반 안으로 제한하고 안에서 스크롤한다
+          "lg:flex lg:max-h-[max(14rem,calc(50vh-4.5rem))] lg:overflow-y-auto",
         )}
       >
         {MARKDOWN_HELP_GROUPS.map((group) => (
