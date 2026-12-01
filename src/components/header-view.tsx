@@ -54,12 +54,12 @@ type TopBarProps = Pick<HeaderViewProps, "isAdmin" | "profile"> & {
   onSky: boolean;
 };
 
-/** 상단 바: 좌 사이트명·테마 토글, 중앙 프로필(확장형만), 우 로그인 또는 관리 버튼 */
+/** 상단 바: 좌 사이트명·테마 토글, 우 로그인 또는 관리 버튼과 그 오른쪽의 프로필(확장형만) */
 function HeaderTopBar({ isAdmin, profile, onSky }: TopBarProps) {
   return (
     <div
       className={cn(
-        "mx-auto grid h-16 grid-cols-[1fr_auto_1fr] items-center gap-3",
+        "mx-auto flex h-16 items-center justify-between gap-3",
         // 확장형은 아래 정보 영역(WeatherInfo)과 좌우 끝을 맞춘다.
         onSky
           ? "max-w-[1200px] px-[clamp(20px,4vw,48px)]"
@@ -79,9 +79,14 @@ function HeaderTopBar({ isAdmin, profile, onSky }: TopBarProps) {
         </Link>
         <ThemeToggle onSky={onSky} />
       </div>
-      <div>{profile && <ProfileBadge profile={profile} onSky={onSky} />}</div>
-      <div className="flex items-center justify-end gap-2">
+      <div className="flex min-w-0 items-center justify-end gap-3">
         <HeaderActions isAdmin={isAdmin} onSky={onSky} />
+        {profile && (
+          // 관리자는 버튼 3개가 있어 좁은 화면에서 넘치므로 이미지는 sm 이상에서만 보인다
+          <div className={cn(isAdmin && "max-sm:hidden")}>
+            <ProfileBadge profile={profile} onSky={onSky} />
+          </div>
+        )}
       </div>
     </div>
   );
