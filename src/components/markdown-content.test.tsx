@@ -63,4 +63,40 @@ describe("MarkdownContent", () => {
     );
     expect(container.querySelector("[node]")).toBeNull();
   });
+
+  it("Enter 한 번은 줄바꿈(br)으로, 빈 줄은 문단 나누기로 그린다", () => {
+    const { container } = render(
+      <MarkdownContent content={"첫 줄\n둘째 줄\n\n새 문단"} />,
+    );
+    expect(container.querySelectorAll("p")).toHaveLength(2);
+    expect(container.querySelectorAll("p")[0].querySelector("br")).toBeTruthy();
+    expect(container.querySelectorAll("p")[1].querySelector("br")).toBeNull();
+  });
+
+  it("체크리스트는 글머리 점 없이 체크박스만 보이고, 일반 목록은 점을 유지한다", () => {
+    const { container } = render(
+      <MarkdownContent content={"- [x] 완료\n- [ ] 미완\n\n* 일반"} />,
+    );
+    const [task, plain] = Array.from(container.querySelectorAll("ul"));
+    expect(task.className).toContain("list-none");
+    expect(task.className).not.toContain("list-disc");
+    expect(task.querySelectorAll("input[type=checkbox]")).toHaveLength(2);
+    expect(plain.className).toContain("list-disc");
+  });
+
+  it("구분선(---)은 테두리 색 스타일의 hr로 그린다", () => {
+    const { container } = render(
+      <MarkdownContent content={"위\n\n---\n\n아래"} />,
+    );
+    expect(container.querySelector("hr")?.className).toContain("border-border");
+  });
+
+  it("코드 블록 안의 code에는 인라인 코드 배경·패딩이 겹치지 않게 하는 클래스가 pre에 붙는다", () => {
+    const { container } = render(
+      <MarkdownContent content={"```ts\nconst a = 1;\n```"} />,
+    );
+    expect(container.querySelector("pre")?.className).toContain(
+      "[&_code]:bg-transparent",
+    );
+  });
 });
