@@ -12,7 +12,7 @@
 | UI 컴포넌트 | shadcn/ui (`base-nova` 스타일, `@base-ui/react` 기반), lucide-react |
 | 테마        | next-themes (라이트/다크/시스템)                                    |
 | 데이터·인증 | Supabase (Postgres, Auth, Storage), `@supabase/ssr`                 |
-| 폼·검증     | react-hook-form, Zod                                                |
+| 폼·검증     | Zod (폼 상태는 자체 훅 `use-editor-fields`로 관리)                  |
 | 마크다운    | react-markdown, remark-gfm (원시 HTML은 허용하지 않음)              |
 | 메일        | Resend (새 IP 로그인 인증 코드, 로그인 차단 알림)                   |
 | 날씨        | Open-Meteo (서버의 `/api/weather`에서만 호출, 키 불필요)            |
