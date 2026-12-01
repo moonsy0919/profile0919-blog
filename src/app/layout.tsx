@@ -11,6 +11,8 @@ const geistSans = Geist({
 });
 
 const geistMono = Geist_Mono({
+  // 관리자 에디터에서만 쓰므로 모든 페이지에서 미리 내려받지 않는다.
+  preload: false,
   variable: "--font-geist-mono",
   subsets: ["latin"],
 });
