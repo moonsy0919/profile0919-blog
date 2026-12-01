@@ -6,7 +6,7 @@ import { WeatherSceneContext } from "./scene-context";
 import { SkyBackground } from "./sky-background";
 import { buildScene } from "./scene";
 import { getSkyColors } from "./theme";
-import type { TimeKey, WeatherKey } from "./types";
+import type { TimeKey, WeatherKey, WeatherPayload } from "./types";
 import { useNow } from "./use-now";
 import { usePaused } from "./use-paused";
 import { useWeather } from "./use-weather";
@@ -25,6 +25,10 @@ type WeatherSceneProps = {
   forceWeather?: WeatherKey;
   /** 테스트용: 시계 대신 이 시간대(또는 시각 0~24)를 사용한다. */
   forceTime?: TimeKey | number;
+  /** 서버가 계산한 첫 화면 시각(ms). 서버 HTML과 첫 화면의 하늘 색을 맞춘다. */
+  initialNowMs?: number | null;
+  /** 서버가 미리 받아 둔 날씨. 있으면 스켈레톤 없이 바로 그린다. */
+  initialWeather?: WeatherPayload | null;
   className?: string;
   children: React.ReactNode;
 };
@@ -36,13 +40,18 @@ type WeatherSceneProps = {
 export function WeatherScene({
   forceWeather,
   forceTime,
+  initialNowMs = null,
+  initialWeather = null,
   className = "",
   children,
 }: WeatherSceneProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const paused = usePaused(rootRef);
-  const nowMs = useNow(!paused);
-  const { weather: payload, status } = useWeather(!forceWeather);
+  const nowMs = useNow(!paused, initialNowMs);
+  const { weather: payload, status } = useWeather(
+    !forceWeather,
+    initialWeather,
+  );
   const scene = buildScene({ nowMs, payload, forceWeather, forceTime });
   const [sky1, sky2, sky3] = getSkyColors(scene.timeKey, scene.weather);
   const skyVars = {

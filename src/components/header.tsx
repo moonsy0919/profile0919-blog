@@ -3,6 +3,10 @@ import { WeatherCredit } from "@/components/weather-header/weather-credit";
 import { WeatherInfo } from "@/components/weather-header/weather-info";
 import { WeatherScene } from "@/components/weather-header/weather-scene";
 import { getProfile, getViewer } from "@/lib/data";
+import {
+  getInitialNowMs,
+  getInitialWeather,
+} from "@/lib/weather/fetch-weather";
 import { resolveHeaderProfile, type HeaderProfile } from "@/lib/header-profile";
 
 export type { HeaderVariant };
@@ -28,11 +32,13 @@ export async function Header({
 }: {
   variant?: HeaderVariant;
 }) {
-  const [viewer, profile] = await Promise.all([
+  const expanded = variant === "expanded";
+  // 확장형은 시각·날씨를 서버에서 미리 정해 첫 화면부터 맞는 하늘을 그린다(밝은 하늘이 번쩍이다 바뀌는 현상 방지)
+  const [viewer, profile, initialWeather] = await Promise.all([
     getViewer(),
     loadHeaderProfile(variant),
+    expanded ? getInitialWeather() : null,
   ]);
-  const expanded = variant === "expanded";
 
   return (
     <HeaderView
@@ -40,6 +46,11 @@ export async function Header({
       isAdmin={viewer.isAdmin}
       profile={profile}
       Sky={expanded ? WeatherScene : undefined}
+      skySeed={
+        expanded
+          ? { initialNowMs: getInitialNowMs(), initialWeather }
+          : undefined
+      }
       skySlot={
         expanded ? (
           <>

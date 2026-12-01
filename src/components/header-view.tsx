@@ -5,6 +5,7 @@ import { ON_SKY_TEXT } from "@/components/on-sky";
 import { ProfileBadge } from "@/components/profile-badge";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { siteConfig } from "@/config/site";
+import type { WeatherPayload } from "@/components/weather-header/types";
 import type { HeaderProfile } from "@/lib/header-profile";
 import { cn } from "@/lib/utils";
 
@@ -18,8 +19,14 @@ export type HeaderVariant = "expanded" | "compact";
  */
 const EXPANDED_SLOT_CLASS = "min-h-[230px] sm:min-h-[136px]";
 
+/** 서버가 첫 화면에 미리 계산해 하늘에 넘기는 값(시각·날씨). 타입만 가져와 날씨 코드가 번들에 섞이지 않는다. */
+export type SkySeed = {
+  initialNowMs?: number | null;
+  initialWeather?: WeatherPayload | null;
+};
+
 /** 하늘 래퍼 컴포넌트가 받는 props */
-type SkyProps = { children: ReactNode };
+type SkyProps = SkySeed & { children: ReactNode };
 
 export type HeaderViewProps = {
   variant: HeaderVariant;
@@ -31,6 +38,8 @@ export type HeaderViewProps = {
    * 날씨 코드가 압축형·오류 화면 번들에 섞이지 않도록 이 파일이 직접 가져오지 않고 바깥(Header)이 넘긴다.
    */
   Sky?: ComponentType<SkyProps>;
+  /** 하늘에 넘길 서버 계산 초기값 */
+  skySeed?: SkySeed;
   /** 확장형 슬롯에 넣을 정보 영역(시계·날씨) */
   skySlot?: ReactNode;
 };
@@ -88,6 +97,7 @@ export function HeaderView({
   isAdmin,
   profile,
   Sky = PlainSky,
+  skySeed,
   skySlot,
 }: HeaderViewProps) {
   if (variant !== "expanded") {
@@ -103,7 +113,7 @@ export function HeaderView({
 
   return (
     <header data-header-variant={variant}>
-      <Sky>
+      <Sky {...skySeed}>
         <HeaderTopBar isAdmin={isAdmin} profile={profile} onSky />
         <div data-header-slot className={EXPANDED_SLOT_CLASS}>
           {skySlot}
