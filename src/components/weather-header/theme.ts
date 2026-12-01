@@ -233,15 +233,6 @@ export function getSkyColors(
   return [applyTone(top, tone), applyTone(mid, tone), applyTone(bottom, tone)];
 }
 
-/** 하늘 그라디언트 CSS 문자열 (180deg, 0% · 55% · 100%) */
-export function getSkyGradient(
-  timeKey: TimeKey,
-  weather: WeatherKey | null,
-): string {
-  const [top, mid, bottom] = getSkyColors(timeKey, weather);
-  return `linear-gradient(180deg, ${top} 0%, ${mid} 55%, ${bottom} 100%)`;
-}
-
 /** 새벽·밤처럼 어두운 시간대인지 */
 export function isDarkTime(timeKey: TimeKey): boolean {
   return timeKey === "dawn" || timeKey === "night";
